@@ -3,6 +3,7 @@
 import copy
 from datetime import datetime, timezone
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -42,6 +43,7 @@ from project_updates import (
 
 
 APP_NAME = "AI Limits Monitor for Linux"
+THEMES_DIR = Path(__file__).resolve().parent / "themes"
 CACHE_PATH = Path(
     os.environ.get(
         "AI_LIMITS_CACHE",
@@ -63,6 +65,80 @@ LEGACY_HOME_INSTALL_CONFIG_PATH = (
 OLDER_HOME_INSTALL_CONFIG_PATH = (
     Path.home() / "ai-limits-widget" / "config" / "accounts.json"
 )
+
+
+def select_editor_theme(color_scheme, system_theme_name, prefer_dark=False) -> str | None:
+    name = (system_theme_name or "").casefold()
+    if name.partition(":")[0] in ("highcontrast", "highcontrastinverse"):
+        return None
+    if color_scheme is None:
+        dark = prefer_dark or name.endswith(("-dark", ":dark"))
+    else:
+        dark = color_scheme == "prefer-dark"
+    return "ZorinBlue-Dark" if dark else "ZorinBlue-Light"
+
+
+def color_scheme_settings():
+    source = Gio.SettingsSchemaSource.get_default()
+    schema = source.lookup("org.gnome.desktop.interface", True) if source else None
+    if schema is None or not schema.has_key("color-scheme"):
+        return None
+    return Gio.Settings.new_full(schema, None, None)
+
+
+def _editor_theme_providers(theme):
+    if theme is None:
+        return ()
+    style = Gtk.CssProvider()
+    try:
+        style.load_from_path(str(THEMES_DIR / theme / "gtk-3.0" / "gtk.css"))
+    except GLib.Error as error:
+        # An older updater copies the Python editor without its theme.
+        logging.warning("Tema do editor indisponível, usando o tema do sistema: %s", error)
+        return ()
+
+    # Reset properties the bundled CSS leaves implicit (e.g. Nordic's header
+    # text). Keep both layers below application and user styles.
+    reset = Gtk.CssProvider()
+    reset.load_from_data(b"* { all: unset; }")
+    return reset, style
+
+
+def apply_editor_theme(window):
+    screen = window.get_screen()
+    settings = window.get_settings()
+    interface = color_scheme_settings()
+    providers = []
+
+    def clear():
+        for provider in providers:
+            Gtk.StyleContext.remove_provider_for_screen(screen, provider)
+        providers.clear()
+
+    def refresh(*_args):
+        # GTK_THEME overrides the active theme without updating gtk-theme-name.
+        name = os.environ.get("GTK_THEME") or settings.props.gtk_theme_name
+        scheme = interface.get_string("color-scheme") if interface else None
+        theme = select_editor_theme(scheme, name, settings.props.gtk_application_prefer_dark_theme)
+        clear()
+        providers.extend(_editor_theme_providers(theme))
+        for priority, provider in enumerate(providers, Gtk.STYLE_PROVIDER_PRIORITY_SETTINGS + 1):
+            Gtk.StyleContext.add_provider_for_screen(screen, provider, priority)
+
+    signals = [(settings, settings.connect("notify::gtk-theme-name", refresh))]
+    if interface:
+        signals.append((interface, interface.connect("changed::color-scheme", refresh)))
+    else:
+        handler = settings.connect("notify::gtk-application-prefer-dark-theme", refresh)
+        signals.append((settings, handler))
+
+    def dispose(_window):
+        for source, handler in signals:
+            source.disconnect(handler)
+        clear()
+
+    window.connect("destroy", dispose)
+    refresh()
 
 
 def config_path():
@@ -453,6 +529,7 @@ class ConfigurationWindow(Gtk.Window):
             self._refresh_account_states()
 
     def _apply_style(self):
+        apply_editor_theme(self)
         self.set_name("ai-limits-editor")
         style = Gtk.CssProvider()
         style.load_from_data(b"""

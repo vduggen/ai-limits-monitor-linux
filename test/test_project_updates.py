@@ -109,6 +109,18 @@ class ProjectPathTests(unittest.TestCase):
         self.assertEqual(list(settings_path.parent.glob("*.tmp")), [])
 
 
+THEME_FILES = {
+    "themes/GPL-2": "license",
+    "themes/copyright": "copyright",
+    **{
+        f"themes/ZorinBlue-{variant}/{name}": f"{variant} {name}"
+        for variant in ("Light", "Dark")
+        for name in ("index.theme", "gtk-3.0/gtk.css", "gtk-3.0/gtk-dark.css",
+                     "gtk-3.0/assets/check.svg", "gtk-3.0/assets/check.symbolic.png")
+    },
+}
+
+
 class TemporaryProjectGitRepository(unittest.TestCase):
     def setUp(self):
         self.temporary_directory = tempfile.TemporaryDirectory()
@@ -127,6 +139,7 @@ class TemporaryProjectGitRepository(unittest.TestCase):
         (self.seed / ".gitignore").write_text("/config/accounts.json\n", encoding="utf-8")
         (self.seed / "README.md").write_text("initial\n", encoding="utf-8")
         frontend_files = {
+            **{f"cinnamon/{name}": contents for name, contents in THEME_FILES.items()},
             "cinnamon/metadata.json": '{"uuid":"ai-limits-widget@vlduggen"}\n',
             "cinnamon/applet.js": "initial cinnamon applet\n",
             "cinnamon/settings-schema.json": "{}\n",
@@ -339,11 +352,12 @@ class ProjectFrontendSyncTests(TemporaryProjectGitRepository):
         updater.sync_current_frontend()
 
         self.assertEqual(
-            {path.name: path.read_text(encoding="utf-8") for path in target.iterdir()},
+            self.installed_tree(target),
             {
                 "metadata.json": '{"uuid":"ai-limits-widget@vlduggen"}\n',
                 "applet.js": "initial cinnamon applet\n",
                 "settings-schema.json": "{}\n",
+                **THEME_FILES,
                 "configure.py": "initial configure\n",
                 "config_paths.py": "initial config paths\n",
                 "account_config.py": "initial account config\n",
@@ -379,6 +393,7 @@ class ProjectFrontendSyncTests(TemporaryProjectGitRepository):
                 "metadata.json": '{"uuid":"ai-limits-monitor@vlduggen"}\n',
                 "extension.js": "initial GNOME extension\n",
                 "prefs.js": "initial GNOME preferences\n",
+                **THEME_FILES,
                 "configure.py": "initial configure\n",
                 "config_paths.py": "initial config paths\n",
                 "account_config.py": "initial account config\n",
@@ -397,6 +412,22 @@ class ProjectFrontendSyncTests(TemporaryProjectGitRepository):
         )
         self.assertNotIn("pnpm", commands)
         self.assertEqual(restart_calls, [])
+
+    def test_syncRejectsMissingThemeBeforeReplacingEditor(self):
+        editor = self.installed_editor("cinnamon")
+        (self.project / "cinnamon/themes/ZorinBlue-Dark/gtk-3.0/gtk.css").unlink()
+        with self.assertRaisesRegex(FileNotFoundError, "gtk.css"):
+            self.api("sync_installed_frontend")(self.project, editor)
+        self.assertEqual(editor.read_text(), "installed editor\n")
+
+    def test_syncDoesNotWriteThroughThemeDirectorySymlink(self):
+        editor = self.installed_editor("cinnamon")
+        outside = self.root / "outside"
+        outside.mkdir()
+        (editor.parent / "themes").symlink_to(outside)
+        with self.assertRaises(OSError):
+            self.api("sync_installed_frontend")(self.project, editor)
+        self.assertEqual(list(outside.iterdir()), [])
 
     def test_installGnome16Then17DiscoversPreferencesFromUpdatedClone(self):
         module = load_project_updates()

@@ -38,3 +38,20 @@ Claude, Codex, OpenAI e Anthropic são nomes e marcas de seus respectivos
 proprietários. A licença do código deste projeto não concede direitos sobre
 essas marcas. Os logomarks são usados somente para identificar as integrações;
 este projeto não é afiliado, endossado ou patrocinado por seus proprietários.
+
+## Tema GTK 3 do editor de contas
+
+ZorinBlue-Light e ZorinBlue-Dark, © 2015–2025 Zorin OS Technologies Ltd.
+Origem no pacote `zorin-desktop-themes` versão `5.2.3`, instalado em
+`/usr/share/themes/`. A distribuição inclui os seguintes arquivos originais
+em [`cinnamon/themes/`](cinnamon/themes/).
+
+- `ZorinBlue-Light/` e `ZorinBlue-Dark/` contêm `index.theme`, `gtk-3.0/gtk.css`,
+  `gtk-3.0/gtk-dark.css` e as imagens SVG e PNG de `gtk-3.0/assets/`.
+- [`copyright`](cinnamon/themes/copyright) reproduz o aviso do pacote em
+  `/usr/share/doc/zorin-desktop-themes/copyright`.
+- [`GPL-2`](cinnamon/themes/GPL-2) contém o texto integral da GNU General Public
+  License versão 2, copiado de `/usr/share/common-licenses/GPL-2`.
+
+Os arquivos do tema são distribuídos sob a GPL versão 2 ou, a seu critério,
+qualquer versão posterior (GPL-2+), sem garantia.

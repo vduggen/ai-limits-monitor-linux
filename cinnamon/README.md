@@ -36,12 +36,17 @@ cp cinnamon/metadata.json cinnamon/applet.js cinnamon/settings-schema.json \
   cinnamon/configure.py cinnamon/config_paths.py cinnamon/account_config.py \
   cinnamon/project_updates.py \
   cinnamon/claude.svg cinnamon/codex.svg "$TARGET/"
+cp -R cinnamon/themes "$TARGET/"
 cp shared/snapshot.js "$TARGET/ai_limits_snapshot.js"
 ```
 
 O comando acima deve ser executado a partir da raiz do projeto. Os módulos
-`configure.py`, `config_paths.py`, `account_config.py` e `project_updates.py`
-precisam ficar lado a lado no diretório instalado.
+`configure.py`, `config_paths.py`, `account_config.py`, `project_updates.py`
+e a pasta `themes/` precisam ficar lado a lado no diretório instalado.
+O editor usa o tema GTK 3 incluído, acompanha a preferência clara ou escura
+e preserva o alto contraste do sistema. Se atualizar pelo editor anterior ao
+Cinnamon 0.9.0, reabra o editor, use **Atualizações → Sincronizar** para
+copiar o tema e reabra a janela.
 
 Depois, abra **Configurações do Sistema → Applets**, procure por **AI Limits Monitor for Linux** e
 adicione-o ao painel. O menu de contexto do applet (**Configurar…**) permite

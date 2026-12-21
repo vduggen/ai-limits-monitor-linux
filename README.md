@@ -59,6 +59,15 @@ sudo apt install python3-gi gir1.2-gtk-3.0
 Abra o editor pela engrenagem do popup, por **Configurações** no app
 Extensões do GNOME ou por **Configurar… → Abrir editor de contas** no Cinnamon.
 
+O editor inclui as variantes clara e escura do tema GTK 3 de terceiros
+ZorinBlue. A aparência acompanha a preferência do sistema com a janela aberta.
+Com `HighContrast` ou `HighContrastInverse`, o editor mantém o tema do sistema.
+Não é preciso instalar temas e a escolha não altera os outros aplicativos.
+
+Ao atualizar pelo editor anterior ao GNOME 19 ou ao Cinnamon 0.9.0, feche e
+reabra o editor, use **Atualizações → Sincronizar** para copiar a pasta
+`themes/` e reabra a janela. Até lá, o editor usa o tema do sistema.
+
 Na aba **Contas**, use **Adicionar conta** para incluir um perfil padrão
 (`~/.claude` ou `~/.codex`) detectado pelo CLI ou escolher outra pasta.
 Edite o nome na própria linha, escolha o percentual e use **Monitorar** para
@@ -381,6 +390,7 @@ cp cinnamon/metadata.json cinnamon/applet.js cinnamon/settings-schema.json \
   cinnamon/configure.py cinnamon/config_paths.py cinnamon/account_config.py \
   cinnamon/project_updates.py \
   cinnamon/claude.svg cinnamon/codex.svg "$TARGET/"
+cp -R cinnamon/themes "$TARGET/"
 cp shared/snapshot.js "$TARGET/ai_limits_snapshot.js"
 chmod +x "$TARGET/configure.py"
 ```
@@ -428,8 +438,13 @@ do applet Cinnamon e da extensão GNOME são independentes; incremente as versõ
 dos componentes afetados em cada atualização entregue, mesmo sem preparar uma
 release formal. Consulte a [política de versionamento](docs/VERSIONING.md).
 
-As fontes dos logomarks locais e as informações de terceiros estão documentadas
-em [`cinnamon/BRAND-SOURCES.md`](cinnamon/BRAND-SOURCES.md).
+## Licenças e atribuições
+
+Os arquivos de terceiros em [`cinnamon/themes/`](cinnamon/themes/) pertencem a
+Zorin OS Technologies Ltd. e são distribuídos sob a [GPL-2 ou posterior](cinnamon/themes/GPL-2)
+(GPL-2+) como agregado ao código do projeto. A licença [MIT](LICENSE) do
+restante do projeto permanece inalterada. Consulte os [avisos de terceiros](THIRD-PARTY-NOTICES.md)
+e as [fontes dos logotipos](cinnamon/BRAND-SOURCES.md).
 
 ## Limitações conhecidas
 

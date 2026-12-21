@@ -68,7 +68,9 @@ scripts/gnome-extension.sh install
 A extensão usa um carregador versionado ([ADR-003](../docs/adr/003-carregador-versionado-gnome.md)).
 Na raiz de `~/.local/share/gnome-shell/extensions/ai-limits-monitor@vlduggen`
 ficam `metadata.json`, o carregador `extension.js`, as preferências `prefs.js` e o editor
-(`configure.py`, `config_paths.py`, `account_config.py`, `project_updates.py`). O código do painel,
+(`configure.py`, `config_paths.py`, `account_config.py`, `project_updates.py`
+e a pasta `themes/`). O tema GTK 3 incluído acompanha a preferência clara ou
+escura e preserva o alto contraste do sistema. O código do painel,
 o `stylesheet.css`, os ícones e `shared/snapshot.js` (como `snapshot.js`) ficam
 em `versions/<id>/`, e `current-version` indica a versão ativa. O instalador
 mantém só a versão atual e a anterior.
@@ -121,6 +123,10 @@ carregador versionado; logo após a primeira instalação dele, encerre a sessã
 uma vez.
 
 ## Atualizar
+
+**Atualização pelo editor anterior ao GNOME 19.** O editor antigo não copia
+a pasta `themes/`. Reabra o editor, use **Atualizações → Sincronizar** e
+reabra a janela para carregar o tema. A instalação pelo script já inclui a pasta.
 
 **Transição da versão 16 para a 17.** O editor da versão 16 usa a lista de
 arquivos que carregou ao abrir. Se você aplicou a atualização por ele, feche

@@ -235,6 +235,35 @@ def detect_frontend_target(editor_path: Path) -> tuple[str, Path] | None:
     return None
 
 
+def _editor_theme_files(source_root: Path, target: Path) -> list[tuple[Path, Path]]:
+    """Keep the editor's GTK resources beside configure.py in both packages."""
+    themes = source_root.resolve() / "cinnamon" / "themes"
+    target = target.resolve()
+    sources = [themes / "GPL-2", themes / "copyright"]
+    for name in ("ZorinBlue-Light", "ZorinBlue-Dark"):
+        variant = themes / name
+        gtk = variant / "gtk-3.0"
+        sources.extend((variant / "index.theme", gtk / "gtk.css", gtk / "gtk-dark.css"))
+        assets = gtk / "assets"
+        if assets.resolve() != assets:
+            raise OSError(f"Link simbólico inválido no tema do editor: {assets}")
+        sources.extend(
+            asset for asset in sorted(assets.iterdir()) if asset.suffix in (".svg", ".png")
+        )
+
+    files = []
+    for source in sources:
+        relative = source.relative_to(themes.parent)
+        destination = target / relative
+        # Nested paths must not redirect reads or writes outside the package.
+        if source.is_symlink() or destination.resolve() != destination:
+            raise OSError(f"Link simbólico inválido no tema do editor: {relative}")
+        files.append((source, destination))
+    for directory in {destination.parent for _, destination in files}:
+        directory.mkdir(parents=True, exist_ok=True)
+    return files
+
+
 def sync_installed_frontend(project_root: Path, editor_path: Path) -> bool:
     """Copy source files for the frontend that launched the GTK editor."""
     detected_frontend = detect_frontend_target(editor_path)
@@ -263,6 +292,7 @@ def sync_installed_frontend(project_root: Path, editor_path: Path) -> bool:
     files_to_copy.append(
         (source_root / "shared" / "snapshot.js", target / "ai_limits_snapshot.js")
     )
+    files_to_copy.extend(_editor_theme_files(source_root, target))
     _copy_files_atomically(files_to_copy)
     return True
 
@@ -331,6 +361,7 @@ def install_gnome_extension(source_root: Path, target: Path) -> str:
     root_files.extend(
         (source_root / "cinnamon" / name, target / name) for name in CONFIGURATION_FILES
     )
+    root_files.extend(_editor_theme_files(source_root, target))
     _copy_files_atomically(root_files)
 
     descriptor, temporary_path = tempfile.mkstemp(
