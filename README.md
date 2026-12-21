@@ -61,7 +61,9 @@ Extensões do GNOME ou por **Configurar… → Abrir editor de contas** no Cinna
 
 O editor inclui as variantes clara e escura do tema GTK 3 de terceiros
 ZorinBlue. A aparência acompanha a preferência do sistema com a janela aberta.
-Com `HighContrast` ou `HighContrastInverse`, o editor mantém o tema do sistema.
+Sem preferência explícita, o editor considera o modo escuro do GTK e as
+cores do tema. Com alto contraste ativo nas configurações de acessibilidade
+ou com `HighContrast` ou `HighContrastInverse`, mantém o tema do sistema.
 Não é preciso instalar temas e a escolha não altera os outros aplicativos.
 
 Ao atualizar pelo editor anterior ao GNOME 19 ou ao Cinnamon 0.9.0, feche e

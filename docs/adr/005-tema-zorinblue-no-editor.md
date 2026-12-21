@@ -20,11 +20,23 @@ de reset logo abaixo do tema evita herdar propriedades como a cor do título
 do Nordic. Ambas ficam acima da prioridade de configurações e abaixo dos
 estilos da aplicação e do usuário. Só afetam o processo do editor.
 
-O editor acompanha `org.gnome.desktop.interface color-scheme` em tempo real.
-Usa escuro para `prefer-dark` e claro para os outros valores. Sem schema ou
-chave, consulta a preferência escura do GTK ou o sufixo `-dark` do tema,
-com claro como padrão. Com `HighContrast` ou `HighContrastInverse`, mantém o
-tema do sistema e dispensa também o reset.
+O editor preserva o tema da sessão, sem reset, se o nome for `HighContrast`
+ou `HighContrastInverse` ou se `org.gnome.desktop.a11y.interface high-contrast`
+estiver ativo. Nos demais casos, segue esta ordem de preferência.
+
+1. Usar `prefer-dark` ou `prefer-light` da chave `color-scheme` de
+   `org.x.apps.portal` no Cinnamon e de `org.gnome.desktop.interface` nos
+   demais ambientes. Consultar somente schemas e chaves disponíveis.
+2. Com `default` ou sem a chave, usar escuro se o GTK solicitar
+   `gtk-application-prefer-dark-theme`.
+3. Comparar a luminância de `theme_bg_color` e `theme_fg_color` do GTK
+   original, após remover os estilos do editor. Fundo mais escuro que o
+   texto indica um tema escuro, inclusive no Nordic.
+4. Sem essas cores, usar escuro para os sufixos `-dark` ou `:dark` e claro
+   nos demais casos.
+
+A janela acompanha em tempo real as duas preferências do GSettings, o nome
+do tema e a preferência escura do GTK. Desconecta os sinais ao fechar.
 
 ## Alternativas consideradas
 
@@ -37,5 +49,8 @@ tema do sistema e dispensa também o reset.
 O tema de terceiros segue a GPL-2+ e acompanha o código MIT como agregado.
 A instalação inclui a licença e a atribuição. Ao atualizar o pacote de origem,
 é preciso conferir os caminhos dos assets, rever os [avisos de terceiros](../../THIRD-PARTY-NOTICES.md)
-e repetir os testes visuais. Sem o CSS, o editor usa o tema do sistema.
+e repetir os testes visuais. A sincronização valida as imagens referenciadas
+pelos CSS antes de substituir a instalação. Clones anteriores ao GNOME 19 ou
+Cinnamon 0.9.0 podem não conter a pasta do tema. Sem o CSS, o editor usa o
+tema do sistema.
 Fontes, ícones simbólicos e decoração externa continuam sujeitos ao ambiente.

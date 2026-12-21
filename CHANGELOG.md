@@ -7,8 +7,10 @@ Mudanças notáveis do projeto, registradas por componente. Consulte
 
 - O editor compartilhado pelo GNOME 19 e pelo Cinnamon 0.9.0 inclui o tema
   GTK 3 ZorinBlue, alterna entre claro e escuro com o sistema e preserva os
-  temas de alto contraste. Se atualizou pelo editor antigo, reabra a janela,
-  use **Atualizações → Sincronizar** para copiar o tema e reabra o editor.
+  temas e a preferência de alto contraste. O campo de nome da conta usa o
+  estilo padrão de entrada de texto com o ícone de lápis. Se atualizou pelo
+  editor antigo, reabra a janela, use **Atualizações → Sincronizar** para
+  copiar o tema e reabra o editor.
 
 - O painel do GNOME 18 e do Cinnamon 0.8.1 amplia o espaço entre provedores e usa iniciais em negrito e divisores entre contas nos modos Completo e Limite mais crítico. O modo Completo espaça os valores e usa um único sinal de porcentagem por conta. O ponto entre valores e os sinais de porcentagem ficam mais discretos.
 

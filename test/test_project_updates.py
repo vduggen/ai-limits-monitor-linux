@@ -1,6 +1,7 @@
 import importlib
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -420,6 +421,35 @@ class ProjectFrontendSyncTests(TemporaryProjectGitRepository):
             self.api("sync_installed_frontend")(self.project, editor)
         self.assertEqual(editor.read_text(), "installed editor\n")
 
+    def test_onlyLegacyFrontendsAllowMissingThemeDirectory(self):
+        shutil.rmtree(self.project / "cinnamon/themes")
+        for shell, legacy, modern in (("gnome", 18, 19), ("cinnamon", "0.8.1", "0.9.0")):
+            with self.subTest(shell=shell):
+                editor = self.installed_editor(shell)
+                metadata = self.project / shell / "metadata.json"
+                metadata.write_text(json.dumps({"version": legacy}))
+                sync = self.api("sync_installed_frontend")
+                self.assertTrue(sync(self.project, editor))
+                self.assertFalse((editor.parent / "themes").exists())
+                self.assertEqual(editor.read_text(), "initial configure\n")
+
+                metadata.write_text(json.dumps({"version": modern}))
+                with self.assertRaisesRegex(FileNotFoundError, "themes"):
+                    sync(self.project, editor)
+                self.assertEqual(json.loads((editor.parent / "metadata.json").read_text())["version"], legacy)
+
+    def test_syncRejectsMissingReferencedAssetBeforeReplacingEditor(self):
+        gtk = self.project / "cinnamon/themes/ZorinBlue-Light/gtk-3.0"
+        (gtk / "gtk-dark.css").write_text('button { background-image: url("assets/check.svg"); }')
+        (gtk / "assets/check.svg").unlink()
+        for shell in ("gnome", "cinnamon"):
+            with self.subTest(shell=shell):
+                editor = self.installed_editor(shell)
+                with self.assertRaisesRegex(FileNotFoundError, "check.svg"):
+                    self.api("sync_installed_frontend")(self.project, editor)
+                self.assertEqual(editor.read_text(), "installed editor\n")
+                self.assertFalse((editor.parent / "current-version").exists())
+
     def test_syncDoesNotWriteThroughThemeDirectorySymlink(self):
         editor = self.installed_editor("cinnamon")
         outside = self.root / "outside"
@@ -435,6 +465,7 @@ class ProjectFrontendSyncTests(TemporaryProjectGitRepository):
         gnome = self.project / "gnome"
         metadata = gnome / "metadata.json"
         prefs = gnome / "prefs.js"
+        shutil.rmtree(self.project / "cinnamon/themes")
         metadata.write_text('{"version":16}', encoding="utf-8")
         prefs.unlink()
         module.install_gnome_extension(self.project, target)
@@ -916,6 +947,7 @@ class ProjectUpdateApplyTests(TemporaryProjectGitRepository):
     def test_gnome16EditorUpdateNeedsResyncFromReopenedEditorForPreferences(self):
         module = load_project_updates()
         (self.seed / "gnome" / "metadata.json").write_text('{"version":17}', encoding="utf-8")
+        self.git(["rm", "-r", "cinnamon/themes"], cwd=self.seed)
         self.git(["add", "gnome/metadata.json"], cwd=self.seed)
         self.push_remote_commit()
         editor_path = self.installed_editor("gnome")

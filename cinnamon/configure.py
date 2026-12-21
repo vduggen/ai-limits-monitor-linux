@@ -67,23 +67,52 @@ OLDER_HOME_INSTALL_CONFIG_PATH = (
 )
 
 
-def select_editor_theme(color_scheme, system_theme_name, prefer_dark=False) -> str | None:
+def select_editor_theme(color_scheme, system_theme_name, prefer_dark=False,
+                        dark_background=None, high_contrast=False) -> str | None:
     name = (system_theme_name or "").casefold()
-    if name.partition(":")[0] in ("highcontrast", "highcontrastinverse"):
+    if high_contrast or name.partition(":")[0] in ("highcontrast", "highcontrastinverse"):
         return None
-    if color_scheme is None:
-        dark = prefer_dark or name.endswith(("-dark", ":dark"))
-    else:
+    if color_scheme in ("prefer-dark", "prefer-light"):
         dark = color_scheme == "prefer-dark"
+    elif prefer_dark:
+        dark = True
+    elif dark_background is not None:
+        dark = dark_background
+    else:
+        dark = name.endswith(("-dark", ":dark"))
     return "ZorinBlue-Dark" if dark else "ZorinBlue-Light"
 
 
-def color_scheme_settings():
+def desktop_settings(schema_id, key):
     source = Gio.SettingsSchemaSource.get_default()
-    schema = source.lookup("org.gnome.desktop.interface", True) if source else None
-    if schema is None or not schema.has_key("color-scheme"):
+    schema = source.lookup(schema_id, True) if source else None
+    if schema is None or not schema.has_key(key):
         return None
     return Gio.Settings.new_full(schema, None, None)
+
+
+def color_scheme_settings():
+    desktops = os.environ.get("XDG_CURRENT_DESKTOP", "").casefold().split(":")
+    if "x-cinnamon" in desktops or "cinnamon" in desktops:
+        return desktop_settings("org.x.apps.portal", "color-scheme")
+    return desktop_settings("org.gnome.desktop.interface", "color-scheme")
+
+
+def _relative_luminance(color):
+    def linear(channel):
+        if channel <= 0.04045:
+            return channel / 12.92
+        return ((channel + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
+
+
+def _dark_background(context):
+    has_bg, background = context.lookup_color("theme_bg_color")
+    has_fg, foreground = context.lookup_color("theme_fg_color")
+    if not has_bg or not has_fg:
+        return None
+    return _relative_luminance(background) < _relative_luminance(foreground)
 
 
 def _editor_theme_providers(theme):
@@ -108,6 +137,7 @@ def apply_editor_theme(window):
     screen = window.get_screen()
     settings = window.get_settings()
     interface = color_scheme_settings()
+    accessibility = desktop_settings("org.gnome.desktop.a11y.interface", "high-contrast")
     providers = []
 
     def clear():
@@ -119,18 +149,27 @@ def apply_editor_theme(window):
         # GTK_THEME overrides the active theme without updating gtk-theme-name.
         name = os.environ.get("GTK_THEME") or settings.props.gtk_theme_name
         scheme = interface.get_string("color-scheme") if interface else None
-        theme = select_editor_theme(scheme, name, settings.props.gtk_application_prefer_dark_theme)
+        # Read the original GTK colors, never the previous editor variant.
         clear()
+        theme = select_editor_theme(
+            scheme, name,
+            prefer_dark=settings.props.gtk_application_prefer_dark_theme,
+            dark_background=_dark_background(window.get_style_context()),
+            high_contrast=accessibility and accessibility.get_boolean("high-contrast"),
+        )
         providers.extend(_editor_theme_providers(theme))
         for priority, provider in enumerate(providers, Gtk.STYLE_PROVIDER_PRIORITY_SETTINGS + 1):
             Gtk.StyleContext.add_provider_for_screen(screen, provider, priority)
 
-    signals = [(settings, settings.connect("notify::gtk-theme-name", refresh))]
-    if interface:
-        signals.append((interface, interface.connect("changed::color-scheme", refresh)))
-    else:
-        handler = settings.connect("notify::gtk-application-prefer-dark-theme", refresh)
-        signals.append((settings, handler))
+    signals = []
+    for source, signal in (
+        (settings, "notify::gtk-theme-name"),
+        (settings, "notify::gtk-application-prefer-dark-theme"),
+        (interface, "changed::color-scheme"),
+        (accessibility, "changed::high-contrast"),
+    ):
+        if source is not None:
+            signals.append((source, source.connect(signal, refresh)))
 
     def dispose(_window):
         for source, handler in signals:
@@ -250,9 +289,10 @@ class AccountRow(Gtk.ListBoxRow):
     def _summary(self, account):
         row = Gtk.Box(spacing=10)
         row.add(provider_icon(self.provider))
-        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
+                           hexpand=True, valign=Gtk.Align.CENTER)
         row.add(identity)
-        self.name_entry = Gtk.Entry(text=account["label"], has_frame=False, width_chars=10,
+        self.name_entry = Gtk.Entry(text=account["label"], width_chars=10,
                                     placeholder_text="Rótulo da conta", tooltip_text="Editar nome")
         self.name_entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "document-edit-symbolic")
         self.name_entry.set_icon_activatable(Gtk.EntryIconPosition.SECONDARY, False)

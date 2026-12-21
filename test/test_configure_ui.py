@@ -868,6 +868,7 @@ class ConfigurationWindowTests(unittest.TestCase):
         window = self.make_window(self.basic_config(), lambda _: None)
         name = window.rows["codex-default"].name_entry
         self.assertTrue(name.get_editable())
+        self.assertTrue(name.get_has_frame())
         self.assertEqual(name.get_icon_name(Gtk.EntryIconPosition.SECONDARY), "document-edit-symbolic")
 
     def test_badgeUsesLargestCachedUsageAndRejectsInvalidValues(self):

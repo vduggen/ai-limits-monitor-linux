@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -235,9 +236,33 @@ def detect_frontend_target(editor_path: Path) -> tuple[str, Path] | None:
     return None
 
 
-def _editor_theme_files(source_root: Path, target: Path) -> list[tuple[Path, Path]]:
+def _predates_editor_theme(source_root: Path, frontend: str) -> bool:
+    metadata_path = source_root / frontend / "metadata.json"
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise OSError(f"Metadados inválidos: {metadata_path}") from error
+    version = metadata.get("version") if isinstance(metadata, dict) else None
+    if frontend == "gnome":
+        return type(version) is int and 0 < version < 19
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        return False
+    return tuple(map(int, version.split("."))) < (0, 9, 0)
+
+
+def _validate_theme_assets(stylesheet: Path, sources: set[Path]) -> None:
+    css = stylesheet.read_text(encoding="utf-8")
+    for url in re.findall(r"url\(([^)]+)\)", css):
+        asset = stylesheet.parent / url.strip().strip("\"'")
+        if asset not in sources or not asset.is_file():
+            raise FileNotFoundError(f"Recurso do tema não encontrado: {asset}")
+
+
+def _editor_theme_files(source_root: Path, target: Path, frontend: str) -> list[tuple[Path, Path]]:
     """Keep the editor's GTK resources beside configure.py in both packages."""
     themes = source_root.resolve() / "cinnamon" / "themes"
+    if not themes.exists() and not themes.is_symlink() and _predates_editor_theme(source_root, frontend):
+        return []
     target = target.resolve()
     sources = [themes / "GPL-2", themes / "copyright"]
     for name in ("ZorinBlue-Light", "ZorinBlue-Dark"):
@@ -259,6 +284,10 @@ def _editor_theme_files(source_root: Path, target: Path) -> list[tuple[Path, Pat
         if source.is_symlink() or destination.resolve() != destination:
             raise OSError(f"Link simbólico inválido no tema do editor: {relative}")
         files.append((source, destination))
+    packaged = set(sources)
+    for source in sources:
+        if source.suffix == ".css":
+            _validate_theme_assets(source, packaged)
     for directory in {destination.parent for _, destination in files}:
         directory.mkdir(parents=True, exist_ok=True)
     return files
@@ -292,7 +321,7 @@ def sync_installed_frontend(project_root: Path, editor_path: Path) -> bool:
     files_to_copy.append(
         (source_root / "shared" / "snapshot.js", target / "ai_limits_snapshot.js")
     )
-    files_to_copy.extend(_editor_theme_files(source_root, target))
+    files_to_copy.extend(_editor_theme_files(source_root, target, frontend))
     _copy_files_atomically(files_to_copy)
     return True
 
@@ -336,6 +365,7 @@ def install_gnome_extension(source_root: Path, target: Path) -> str:
     if not target.is_dir():
         raise FileNotFoundError(f"Diretório de instalação do frontend não encontrado: {target}")
 
+    theme_files = _editor_theme_files(source_root, target, "gnome")
     digest = hashlib.sha256()
     for source, name in version_sources:
         digest.update(name.encode() + b"\0" + source.read_bytes() + b"\0")
@@ -361,7 +391,7 @@ def install_gnome_extension(source_root: Path, target: Path) -> str:
     root_files.extend(
         (source_root / "cinnamon" / name, target / name) for name in CONFIGURATION_FILES
     )
-    root_files.extend(_editor_theme_files(source_root, target))
+    root_files.extend(theme_files)
     _copy_files_atomically(root_files)
 
     descriptor, temporary_path = tempfile.mkstemp(
