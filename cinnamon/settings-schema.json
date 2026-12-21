@@ -10,7 +10,7 @@
         "configuration": {
             "type": "section",
             "title": "Configuração das contas",
-            "keys": ["accounts-info"]
+            "keys": ["accounts-info", "open-editor"]
         },
         "behavior": {
             "type": "section",
@@ -25,7 +25,12 @@
     },
     "accounts-info": {
         "type": "label",
-        "description": "Use a engrenagem no popup para abrir o editor de contas. Em Exibição no painel, escolha os períodos por conta, o limite mais crítico ou o resumo por provedor. Cada conta pode mostrar % restante ou % usado."
+        "description": "Na aba Contas, escolha % restante ou % usado por conta. Na aba Painel, defina como agrupar os limites."
+    },
+    "open-editor": {
+        "type": "button",
+        "description": "Abrir editor de contas",
+        "callback": "configureAccounts"
     },
     "open-menu-hotkey": {
         "type": "keybinding",

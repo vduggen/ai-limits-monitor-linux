@@ -1092,3 +1092,14 @@ test("Cinnamon reports service restart failures and allows another attempt", () 
   assert.equal(harness.subprocesses.length, 2);
   applet.on_applet_removed_from_panel();
 });
+
+test("Cinnamon settings opens the same editor as the popup", () => {
+  const harness = makeHarness(makeSnapshot());
+  const applet = createApplet(harness);
+  const setting = cinnamonSettingsSchema["open-editor"];
+  assert.ok(cinnamonSettingsSchema.layout.configuration.keys.includes("open-editor"));
+  assert.equal(setting.type, "button");
+  assert.equal(setting.description, "Abrir editor de contas");
+  applet[setting.callback]();
+  assert.deepEqual(harness.launchedCommands, [["python3", "/tmp/test-applet/configure.py"]]);
+});

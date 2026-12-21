@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from collections import defaultdict
+from datetime import datetime
 import copy
 import json
 import os
@@ -110,7 +111,7 @@ def _validate_config(config: dict[str, Any]) -> None:
             or not external_usage_path.strip()
             or not Path(external_usage_path).is_absolute()
         ):
-            raise ValueError(f"Caminho externo Claude inválido na conta '{account_id}'.")
+            raise ValueError(f"Informe um caminho absoluto para a exportação Claude na conta '{account_id}'.")
         if account_id in identifiers:
             raise ValueError(f"ID de conta duplicado: {account_id}")
         identifiers.add(account_id)
@@ -124,9 +125,13 @@ def _validate_config(config: dict[str, Any]) -> None:
 
 def load_config(path: Path) -> dict[str, Any]:
     """Load and validate an existing account configuration."""
+    return parse_config(path, path.read_bytes())
+
+
+def parse_config(path: Path, content: bytes) -> dict[str, Any]:
+    """Validate the same bytes the editor retains for external change detection."""
     try:
-        with path.open(encoding="utf-8") as stream:
-            config = json.load(stream)
+        config = json.loads(content.decode("utf-8"))
     except json.JSONDecodeError as error:
         raise ValueError(f"JSON inválido na configuração: {path}") from error
 
@@ -293,19 +298,34 @@ def duplicate_identity_labels(
     cache_path: Path,
 ) -> tuple[dict[str, list[str]], str | None]:
     """Return duplicate account labels from the latest sanitized usage snapshot."""
+    duplicates, created_at, _ = account_snapshot(accounts, cache_path)
+    return duplicates, created_at
+
+
+def account_snapshot(
+    accounts: list[dict[str, Any]], cache_path: Path,
+    *, changed_profiles: dict[str, datetime] | None = None,
+) -> tuple[dict[str, list[str]], str | None, dict[str, float]]:
+    """Read identity warnings and peak usage from the same snapshot."""
     try:
         snapshot = json.loads(Path(cache_path).expanduser().read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError):
-        return {}, None
+        return {}, None, {}
 
     if not isinstance(snapshot, dict) or not isinstance(snapshot.get("accounts"), list):
-        return {}, None
+        return {}, None, {}
 
+    created_at = snapshot.get("createdAt")
+    try:
+        created = datetime.fromisoformat(created_at.replace("Z", "+00:00")) if isinstance(created_at, str) else None
+    except ValueError:
+        created = None
     configured = {
         account.get("id"): account
         for account in accounts
         if isinstance(account, dict) and isinstance(account.get("id"), str)
     }
+    peaks = {}
     identities: dict[tuple[str, str], dict[str, str]] = defaultdict(dict)
     for usage in snapshot["accounts"]:
         if not isinstance(usage, dict):
@@ -316,12 +336,22 @@ def duplicate_identity_labels(
         if not isinstance(account_id, str):
             continue
         account = configured.get(account_id)
-        if (
-            account is None
-            or provider != account.get("provider")
-            or not isinstance(email, str)
-            or not email.strip()
-        ):
+        if account is None or provider != account.get("provider"):
+            continue
+        # Never use a previous folder's identity or quotas for a reused account ID.
+        changed = changed_profiles.get(account_id) if changed_profiles else None
+        if changed and (not created or not created.tzinfo or created <= changed):
+            continue
+        windows = usage.get("windows")
+        if isinstance(windows, list) and usage.get("status") == "ok":
+            for window in windows:
+                percent = window.get("usedPercent") if isinstance(window, dict) else None
+                if type(percent) in (int, float) and 0 <= percent <= 100:
+                    peaks[account_id] = max(peaks.get(account_id, 0), percent)
+        collection = usage.get("collection")
+        if isinstance(collection, dict) and collection.get("identityConfidence") != "confirmed":
+            continue
+        if not isinstance(email, str) or not email.strip():
             continue
         identities[(provider, email.strip().casefold())][account_id] = account["label"]
 
@@ -336,8 +366,7 @@ def duplicate_identity_labels(
                 if other_id != account_id
             ]
 
-    created_at = snapshot.get("createdAt")
-    return duplicates, created_at if isinstance(created_at, str) else None
+    return duplicates, created_at if isinstance(created_at, str) else None, peaks
 
 
 def remove_account(config: dict[str, Any], account_id: str) -> dict[str, Any]:
@@ -355,21 +384,46 @@ def remove_account(config: dict[str, Any], account_id: str) -> dict[str, Any]:
     return updated
 
 
-def save_config(path: Path, config: dict[str, Any]) -> None:
+class ConfigChangedError(Exception):
+    """The file no longer matches the editor's last load or explicit confirmation."""
+
+    def __init__(self, current: bytes | None):
+        super().__init__("O arquivo de contas mudou no disco.")
+        self.current = current
+
+
+def config_content(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+_UNCHECKED = object()
+
+
+def save_config(path: Path, config: dict[str, Any], *, expected_content=_UNCHECKED) -> bytes:
     """Atomically save a valid configuration with owner-only permissions."""
     _validate_config(config)
+    if not any(account.get("enabled", True) for account in config["accounts"]):
+        raise ValueError("Mantenha pelo menos uma conta monitorada.")
+    content = (json.dumps(config, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(
         prefix=".accounts.", suffix=".tmp", dir=path.parent
     )
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            json.dump(config, stream, ensure_ascii=False, indent=2)
-            stream.write("\n")
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
             os.fchmod(stream.fileno(), 0o600)
+        if expected_content is not _UNCHECKED:
+            current = config_content(path)
+            if current != expected_content:
+                raise ConfigChangedError(current)
         os.replace(temporary, path)
+        return content
     except Exception:
         try:
             os.unlink(temporary)

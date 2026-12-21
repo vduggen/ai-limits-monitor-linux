@@ -54,25 +54,23 @@ entradas no Cinnamon.
 
 ## Gerenciar contas
 
-Use o ícone de engrenagem no cabeçalho do popup para abrir o gerenciador GTK. Ele
-detecta os perfis padrão `~/.claude` e `~/.codex` quando o CLI correspondente está
-disponível e permite adicionar ou trocar pastas de perfil existentes. Na mesma
-tela, você pode ativar/desativar/remover contas e editar rótulos e modo (`% restante` ou
-`% usado`). A tela avisa quando o último snapshot observa o mesmo e-mail em mais
-de um perfil. Mantenha pelo menos uma conta monitorada. **Salvar** grava as alterações
-das contas e solicita uma única atualização do serviço do usuário.
-Cada conta também possui modo de coleta e intervalo remoto. Os novos controles
-preservam as demais configurações. A ponte Claude é opt-in: revise o preview e
-confirme a instalação separadamente. Team pode não fornecer quota pela statusline.
+Abra a engrenagem do popup ou use **Configurar… → Abrir editor de contas**
+no menu de contexto. Na aba **Contas**, o menu **Adicionar conta** oferece os
+perfis padrão detectados e outras pastas existentes. Edite o nome, o percentual
+(`% restante` ou `% usado`) e o estado de monitoramento na linha da conta.
+O aviso **mesmo e-mail** identifica perfis com a mesma identidade observada.
+Mantenha pelo menos uma conta monitorada.
 
-Use **Configurar…** no popup para abrir o gerenciador GTK. Ele detecta os perfis
-padrão `~/.claude` e `~/.codex` quando o CLI correspondente está disponível e
-permite escolher outras pastas de perfil existentes. Você pode editar rótulo e
-modo (`% restante` ou `% usado`), adicionar perfis extras e remover contas; a
-última conta não pode ser removida. **Salvar** grava tudo junto e solicita uma
-única atualização do serviço do usuário.
+A engrenagem da conta permite trocar a pasta, escolher a coleta e o intervalo
+remoto ou remover a conta. **Usar recomendados** remove apenas o intervalo
+global legado. Contas sem intervalo próprio voltam ao padrão do provedor.
+Os intervalos individuais são preservados. **Descartar**
+restaura as contas salvas. **Salvar** grava as alterações e solicita um único
+reinício do serviço. Ao fechar com pendências, escolha salvar, descartar ou
+cancelar. A integração Claude exige prévia e confirmação separadas. Planos
+Team podem não fornecer cotas pela statusline.
 
-A seção **Atualizações** verifica commits upstream do clone configurado. Você
+A aba **Atualizações** verifica commits upstream do clone configurado. Você
 pode escolher a pasta do projeto; essa preferência fica fora de `accounts.json`.
 Aplicar exige confirmação, clone limpo e fast-forward possível; o configurador
 instala dependências bloqueadas, compila, sincroniza este applet e reinicia o
@@ -80,7 +78,7 @@ serviço existente. Se uma etapa falhar depois do pull, não há rollback autom�
 Para ativar JavaScript já carregado, talvez seja necessário recarregar a sessão
 do Cinnamon.
 
-Separadamente, **Sincronizar interface instalada** substitui, após confirmação,
+Separadamente, **Sincronizar** substitui, após confirmação,
 todo o pacote runtime deste applet pelos arquivos atuais do clone. A ação só
 prossegue com o clone limpo e atualizado; se houver commits upstream pendentes,
 use **Aplicar atualização** primeiro. Ela não instala dependências, não compila e
@@ -97,7 +95,7 @@ instalada, o JSON será salvo mas o pedido de restart automático mostrará erro
 reinicie esse processo manualmente. Com `ai-limits-widget.service` instalado, o
 gerenciador solicitará o restart do serviço.
 
-Em **Exibição no painel**, escolha os dois períodos por conta (`CP 28·5`),
+Na aba **Painel**, escolha os dois períodos por conta (`CP 28·5`),
 o limite mais crítico por conta (`CP 5%`) ou o resumo por provedor (`5% ×2`).
 Cada provedor tem um único ícone. O editor salva o [modo do painel](../README.md#exibição-no-painel)
 automaticamente para Cinnamon e GNOME. Abra o popup para ver a mudança.

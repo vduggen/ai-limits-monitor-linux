@@ -67,8 +67,8 @@ scripts/gnome-extension.sh install
 
 A extensão usa um carregador versionado ([ADR-003](../docs/adr/003-carregador-versionado-gnome.md)).
 Na raiz de `~/.local/share/gnome-shell/extensions/ai-limits-monitor@vlduggen`
-ficam `metadata.json`, o carregador `extension.js` e o editor (`configure.py`,
-`config_paths.py`, `account_config.py`, `project_updates.py`). O código do painel,
+ficam `metadata.json`, o carregador `extension.js`, as preferências `prefs.js` e o editor
+(`configure.py`, `config_paths.py`, `account_config.py`, `project_updates.py`). O código do painel,
 o `stylesheet.css`, os ícones e `shared/snapshot.js` (como `snapshot.js`) ficam
 em `versions/<id>/`, e `current-version` indica a versão ativa. O instalador
 mantém só a versão atual e a anterior.
@@ -80,7 +80,7 @@ Shell descubra a nova extensão. Depois habilite-a:
 gnome-extensions enable ai-limits-monitor@vlduggen
 ```
 
-O painel exibe um ícone por provedor. Em **Configurar… → Exibição no painel**,
+O painel exibe um ícone por provedor. Em **Configurar… → Painel**,
 escolha os dois períodos por conta (`CP 28·5`), o limite mais crítico por conta
 (`CP 5%`) ou o resumo por provedor (`5% ×2`). O editor salva o
 [modo do painel](../README.md#exibição-no-painel) automaticamente para GNOME
@@ -91,23 +91,27 @@ Clique no indicador para ver a idade do snapshot, contas, planos, períodos e
 horários de reset em qualquer modo. Snapshots antigos são marcados como
 **antigo** no painel e como desatualizados no menu.
 
-**Configurar…** abre o gerenciador visual de contas. Ele detecta os perfis padrão
+**Configurar…** no popup ou **Configurações** no app Extensões abre o editor
+GTK em uma janela separada. A página de preferências permite reabri-lo com
+**Abrir editor de contas**. Na aba **Contas**, use **Adicionar conta** e a
+engrenagem de cada linha para configurar os perfis. O editor detecta os perfis padrão
 dos CLIs e permite adicionar/trocar pastas existentes, ativar/desativar/remover
 contas, editar rótulos/modos e avisar quando o último snapshot observa o mesmo
 e-mail em mais de um perfil. Mantenha pelo menos uma conta monitorada. É
 necessário ter uma configuração existente; a interface não cria o primeiro
 `config/accounts.json`. **Salvar** grava as alterações nas contas e reinicia
-o serviço uma única vez. Desativar/remover uma conta do monitor não apaga a pasta nem encerra a
-sessão do CLI. Nenhuma dessas ações exige logout/login.
+o serviço uma única vez. **Descartar** restaura as contas salvas. Ao fechar com
+pendências, escolha salvar, descartar ou cancelar. Desativar ou remover uma
+conta do monitor preserva a pasta e a sessão do CLI. Nenhuma dessas ações exige logout/login.
 
-A seção **Atualizações** verifica commits do clone e permite escolher a pasta do
+A aba **Atualizações** verifica commits do clone e permite escolher a pasta do
 projeto, guardando a preferência fora de `accounts.json`. Aplicar pede confirmação,
 exige clone limpo e fast-forward possível, instala dependências bloqueadas, compila,
 sincroniza somente esta extensão e solicita o restart do serviço existente. Uma
 falha depois do pull não descarta nem reverte os commits; a tela informa a etapa e
 se o checkout avançou.
 
-Separadamente, **Sincronizar interface instalada** substitui, após confirmação,
+Separadamente, **Sincronizar** substitui, após confirmação,
 todo o pacote runtime desta extensão pelos arquivos atuais do clone. A ação só
 prossegue com o clone limpo e atualizado; se houver commits upstream pendentes,
 use **Aplicar atualização** primeiro. Ela não instala dependências, não compila e
@@ -118,10 +122,20 @@ uma vez.
 
 ## Atualizar
 
+**Transição da versão 16 para a 17.** O editor da versão 16 usa a lista de
+arquivos que carregou ao abrir. Se você aplicou a atualização por ele, feche
+o editor, abra de novo pela engrenagem e use **Atualizações → Sincronizar**
+para copiar também `prefs.js`. Outra opção é reinstalar com o script abaixo.
+Depois, encerre a sessão GNOME e entre novamente. O Shell verifica `hasPrefs`
+ao criar a extensão. **Recarregar extensão** atualiza o painel, mas o botão
+de preferências pode continuar ausente até a nova sessão.
+
 O editor de contas permite escolher coleta híbrida, somente local ou somente
 consultas e definir intervalo remoto por conta. O intervalo legado explícito
-continua valendo até você optar pela migração. A integração Claude é habilitada
-separadamente, após preview e confirmação; Salvar contas não modifica a statusline.
+vale só para contas sem intervalo próprio. **Usar recomendados** remove o
+intervalo global e preserva os individuais. Confirme com **Salvar**.
+A integração Claude é habilitada separadamente, após prévia e confirmação.
+Salvar contas preserva a statusline.
 
 Na raiz do clone atualizado, instale de novo:
 

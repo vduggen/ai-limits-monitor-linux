@@ -95,3 +95,13 @@ test("GNOME loader imports the active version from its own directory", () => {
   // A late import from an earlier enable must not start a disabled runtime.
   assert.match(loaderSource, /if \(generation !== this\._generation\)/);
 });
+
+test("GNOME preferences launches the shared editor from the extension root", async () => {
+  const prefs = await readFile(new URL("../gnome/prefs.js", import.meta.url), "utf8");
+  assert.match(prefs, /export default class \w+ extends ExtensionPreferences/);
+  assert.match(prefs, /fillPreferencesWindow\(window\)/);
+  assert.match(prefs, /this\.dir\.get_child\('configure\.py'\)\.get_path\(\)/);
+  assert.match(prefs, /Gio\.Subprocess\.new\(\s*\['python3', configurePath\]/);
+  assert.match(prefs, /wait_check_async\(/);
+  assert.match(packageJson.scripts["check:gnome"], /node --check gnome\/prefs\.js/);
+});

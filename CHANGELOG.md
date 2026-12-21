@@ -20,6 +20,22 @@ Mudanças notáveis do projeto, registradas por componente. Consulte
 
 ### GNOME e interfaces compartilhadas
 
+- O GNOME 17 abre o editor GTK pelo app Extensões. O editor compartilhado
+  organiza Contas, Painel e Atualizações em abas, agrupa perfis por provedor e
+  mostra a coleta e a integração sob a engrenagem de cada conta.
+- A barra de alterações permite salvar ou descartar o rascunho das contas.
+  Fechar com pendências pede confirmação. O modo do painel tem prévias e
+  continua com salvamento automático. **Usar recomendados** remove apenas o
+  intervalo global legado e preserva os intervalos individuais.
+- O editor usa uma janela por sessão, detecta alterações externas antes de gravar
+  e permite repetir um reinício que falhou. Valida intervalos personalizados e
+  exige ao menos uma conta monitorada. Ao trocar o perfil, aguarda um snapshot
+  posterior ao salvamento para mostrar uso ou avisos de identidade.
+- Na atualização GNOME 16→17 pelo editor antigo, feche e reabra o editor e use
+  **Atualizações → Sincronizar** ou reinstale com `scripts/gnome-extension.sh install`
+  para copiar `prefs.js`. Inicie uma nova sessão para o Shell detectar as
+  preferências, pois `hasPrefs` é avaliado na criação da extensão.
+
 - O painel agrupa contas por provedor e compacta os percentuais de sessão e
   semana (GNOME 16). O editor GTK permite exibir também o limite mais crítico
   por conta ou um resumo por provedor. A preferência é compartilhada com o
@@ -63,6 +79,9 @@ Mudanças notáveis do projeto, registradas por componente. Consulte
   ficaram pendentes em uma tentativa anterior.
 
 ### Cinnamon
+
+- O applet 0.8.0 inclui o editor GTK em abas e o botão **Abrir editor de contas**
+  nas configurações do Cinnamon. O atalho de teclado continua configurável.
 
 - O applet 0.7.0 usa um ícone por provedor e os três modos do painel do GNOME.
   A engrenagem abre o seletor no editor GTK. Os rótulos com erro mostram

@@ -267,6 +267,25 @@ def sync_installed_frontend(project_root: Path, editor_path: Path) -> bool:
     return True
 
 
+def _gnome_root_files(directory: Path) -> tuple[str, ...]:
+    """Discover the optional GNOME preferences entry point in the updated checkout."""
+    prefs = directory / "prefs.js"
+    if prefs.is_symlink():
+        raise OSError("O arquivo prefs.js da extensão não pode ser um link simbólico.")
+    if prefs.is_file():
+        return (*GNOME_ROOT_FILES, prefs.name)
+
+    # Older clones did not ship preferences. An incomplete modern install is an error.
+    try:
+        metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
+        version = metadata.get("version") if isinstance(metadata, dict) else None
+    except ValueError as error:
+        raise OSError("Metadados da extensão GNOME inválidos.") from error
+    if not isinstance(version, int) or version >= 17:
+        raise FileNotFoundError(f"Arquivo da atualização não encontrado: {prefs}")
+    return GNOME_ROOT_FILES
+
+
 def install_gnome_extension(source_root: Path, target: Path) -> str:
     """Install the GNOME package as a new version beside the stable loader.
 
@@ -276,6 +295,7 @@ def install_gnome_extension(source_root: Path, target: Path) -> str:
     """
     source_root = Path(source_root)
     target = Path(target)
+    root_names = _gnome_root_files(source_root / "gnome")
     version_sources = [
         (source_root / "gnome" / filename, filename) for filename in GNOME_VERSION_FILES
     ]
@@ -307,7 +327,7 @@ def install_gnome_extension(source_root: Path, target: Path) -> str:
         # Same content, already installed: refresh its age for pruning.
         os.utime(version_directory)
 
-    root_files = [(source_root / "gnome" / name, target / name) for name in GNOME_ROOT_FILES]
+    root_files = [(source_root / "gnome" / name, target / name) for name in root_names]
     root_files.extend(
         (source_root / "cinnamon" / name, target / name) for name in CONFIGURATION_FILES
     )

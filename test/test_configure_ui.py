@@ -6,7 +6,6 @@ import sys
 import tempfile
 import unittest
 import time
-from types import SimpleNamespace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -81,7 +80,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             widget for widget in widgets
             if isinstance(widget, Gtk.ComboBoxText) and widget.get_active_id() == "hybrid"
         )
-        interval = next(widget for widget in widgets if isinstance(widget, Gtk.SpinButton))
+        interval = window.rows["claude-default"].seconds
         external_path = next(
             widget for widget in widgets
             if isinstance(widget, Gtk.Entry)
@@ -89,7 +88,9 @@ class ConfigurationWindowTests(unittest.TestCase):
         )
 
         collection_mode.set_active_id("local-only")
-        interval.set_value(600)
+        window.rows["claude-default"].interval.set_active_id("custom")
+        interval.set_text("600")
+        interval.emit("activate")
         external_path.set_text(str(self.root / "usage.json"))
 
         account = window._draft["accounts"][0]
@@ -180,6 +181,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             )
         except TypeError as error:
             self.fail(f"ConfigurationWindow lacks injectable account-manager behavior: {error}")
+        window.stack.show_all()  # Make pages selectable without mapping a desktop window.
         self.windows.append(window)
         return window
 
@@ -223,13 +225,10 @@ class ConfigurationWindowTests(unittest.TestCase):
             for widget in descendants(window)
             if isinstance(widget, Gtk.Label)
         ]
-        frames = [
-            widget.get_label()
-            for widget in descendants(window)
-            if isinstance(widget, Gtk.Frame)
-        ]
-
-        self.assertIn("Atualizações", frames)
+        self.assertEqual(
+            [window.stack.child_get_property(page, "title") for page in window.stack.get_children()],
+            ["Contas", "Painel", "Atualizações"],
+        )
         self.assertIn(str(project_updater.project_path), labels)
 
     def test_chooseProjectPersistsCustomPath(self):
@@ -243,7 +242,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             choose_project_directory=lambda: selected_path,
         )
 
-        self.button_by_label(window, "Escolher projeto…").clicked()
+        self.button_by_label(window, "Trocar…").clicked()
 
         self.assertEqual(project_updater.set_project_path_calls, [selected_path])
         self.assertEqual(project_updater.project_path, selected_path)
@@ -266,10 +265,12 @@ class ConfigurationWindowTests(unittest.TestCase):
         )
         apply_button = self.button_by_label(window, "Aplicar atualização")
         self.assertFalse(apply_button.get_sensitive())
+        self.assertFalse(apply_button.get_visible())
 
-        self.button_by_label(window, "Verificar atualizações").clicked()
+        self.button_by_label(window, "Verificar").clicked()
 
         self.assertTrue(apply_button.get_sensitive())
+        self.assertTrue(apply_button.get_visible())
         status = window.update_status.get_text()
         self.assertIn("1", status)
         self.assertIn("abc1234 atualizacao disponível", status)
@@ -283,7 +284,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             background_runner=self.immediate_background_runner,
         )
 
-        self.button_by_label(window, "Verificar atualizações").clicked()
+        self.button_by_label(window, "Verificar").clicked()
 
         self.assertFalse(self.button_by_label(window, "Aplicar atualização").get_sensitive())
         self.assertIn("Nenhuma atualização", window.update_status.get_text())
@@ -297,7 +298,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             background_runner=self.immediate_background_runner,
             confirm_update=lambda _check: False,
         )
-        self.button_by_label(window, "Verificar atualizações").clicked()
+        self.button_by_label(window, "Verificar").clicked()
 
         self.button_by_label(window, "Aplicar atualização").clicked()
 
@@ -312,7 +313,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             project_updater=project_updater,
         )
 
-        sync_button = self.button_by_label(window, "Sincronizar interface instalada")
+        sync_button = self.button_by_label(window, "Sincronizar")
 
         self.assertFalse(sync_button.get_sensitive())
 
@@ -326,7 +327,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             confirm_frontend_sync=lambda: False,
         )
 
-        self.button_by_label(window, "Sincronizar interface instalada").clicked()
+        self.button_by_label(window, "Sincronizar").clicked()
 
         self.assertEqual(project_updater.sync_calls, 0)
         self.assertEqual(project_updater.apply_calls, 0)
@@ -341,17 +342,17 @@ class ConfigurationWindowTests(unittest.TestCase):
             background_runner=self.immediate_background_runner,
             confirm_frontend_sync=lambda: True,
         )
-        self.button_by_label(window, "Verificar atualizações").clicked()
+        self.button_by_label(window, "Verificar").clicked()
         confirmed_update = window._update_check
 
-        self.button_by_label(window, "Sincronizar interface instalada").clicked()
+        self.button_by_label(window, "Sincronizar").clicked()
 
         self.assertEqual(project_updater.sync_calls, 1)
         self.assertEqual(project_updater.apply_calls, 0)
         self.assertIs(window._update_check, confirmed_update)
         self.assertTrue(self.button_by_label(window, "Aplicar atualização").get_sensitive())
         self.assertEqual(self.restart_calls, [])
-        status = window.update_status.get_text().lower()
+        status = window.operation_status.get_text().lower()
         self.assertIn("recarregar a sessão", status)
         self.assertIn("nenhum build foi executado", status)
         self.assertIn("serviço não foi reiniciado", status)
@@ -370,7 +371,7 @@ class ConfigurationWindowTests(unittest.TestCase):
         self.button_by_label(window, "Recarregar applet").clicked()
         self.assertEqual(reload_calls, [True])
         self.assertEqual(self.restart_calls, [])
-        self.assertIn("Recarga solicitada", window.update_status.get_text())
+        self.assertIn("Recarga solicitada", window.operation_status.get_text())
 
     def test_syncFrontendFailurePreservesApplyUpdateAndReportsStage(self):
         project_updater = self.updater(can_apply=True, behind=1)
@@ -384,16 +385,16 @@ class ConfigurationWindowTests(unittest.TestCase):
             background_runner=self.immediate_background_runner,
             confirm_frontend_sync=lambda: True,
         )
-        self.button_by_label(window, "Verificar atualizações").clicked()
+        self.button_by_label(window, "Verificar").clicked()
         confirmed_update = window._update_check
 
-        self.button_by_label(window, "Sincronizar interface instalada").clicked()
+        self.button_by_label(window, "Sincronizar").clicked()
 
         self.assertEqual(project_updater.apply_calls, 0)
         self.assertIs(window._update_check, confirmed_update)
         self.assertTrue(self.button_by_label(window, "Aplicar atualização").get_sensitive())
-        self.assertIn("frontend", window.update_status.get_text())
-        self.assertIn("copy failed", window.update_status.get_text())
+        self.assertIn("frontend", window.operation_status.get_text())
+        self.assertIn("copy failed", window.operation_status.get_text())
         self.assertEqual(self.restart_calls, [])
 
     def test_backgroundOperationDisablesDuplicateActions(self):
@@ -409,15 +410,15 @@ class ConfigurationWindowTests(unittest.TestCase):
             project_updater=project_updater,
             background_runner=queued_background_runner,
         )
-        check_button = self.button_by_label(window, "Verificar atualizações")
+        check_button = self.button_by_label(window, "Verificar")
         check_button.clicked()
         check_button.clicked()
 
         self.assertEqual(len(pending_operations), 1)
         self.assertFalse(check_button.get_sensitive())
-        self.assertFalse(self.button_by_label(window, "Escolher projeto…").get_sensitive())
+        self.assertFalse(self.button_by_label(window, "Trocar…").get_sensitive())
         self.assertFalse(self.button_by_label(window, "Aplicar atualização").get_sensitive())
-        self.assertFalse(self.button_by_label(window, "Fechar").get_sensitive())
+        self.assertTrue(window.emit("delete-event", None))
         self.assertFalse(self.button_by_label(window, "Salvar").get_sensitive())
 
     def test_saveCannotRestartServiceDuringProjectUpdate(self):
@@ -436,7 +437,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             background_runner=queued_background_runner,
             confirm_update=lambda _check: True,
         )
-        self.button_by_label(window, "Verificar atualizações").clicked()
+        self.button_by_label(window, "Verificar").clicked()
         operation, on_success, _on_error = pending_operations.pop()
         on_success(operation())
         self.button_by_label(window, "Aplicar atualização").clicked()
@@ -463,14 +464,14 @@ class ConfigurationWindowTests(unittest.TestCase):
         )
         destroyed = []
         window.connect("destroy", lambda *_args: destroyed.append(True))
-        self.button_by_label(window, "Verificar atualizações").clicked()
+        self.button_by_label(window, "Verificar").clicked()
 
         delete_event_was_blocked = window.emit("delete-event", None)
 
         self.assertTrue(delete_event_was_blocked)
         self.assertEqual(destroyed, [])
-        self.assertFalse(self.button_by_label(window, "Fechar").get_sensitive())
-        self.assertIn("aguarde", window.update_status.get_text().lower())
+        self.assertEqual(window.stack.get_visible_child_name(), "updates")
+        self.assertIn("aguarde", window.operation_status.get_text().lower())
 
     def test_updateFailureShowsStageWithoutClaimingSuccess(self):
         project_updater = self.updater(can_apply=True, behind=1)
@@ -482,7 +483,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             background_runner=self.immediate_background_runner,
             confirm_update=lambda _check: True,
         )
-        self.button_by_label(window, "Verificar atualizações").clicked()
+        self.button_by_label(window, "Verificar").clicked()
 
         self.button_by_label(window, "Aplicar atualização").clicked()
 
@@ -504,7 +505,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             background_runner=self.immediate_background_runner,
             confirm_update=lambda _check: True,
         )
-        self.button_by_label(window, "Verificar atualizações").clicked()
+        self.button_by_label(window, "Verificar").clicked()
 
         self.button_by_label(window, "Aplicar atualização").clicked()
 
@@ -527,7 +528,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             background_runner=self.immediate_background_runner,
             confirm_update=lambda _check: True,
         )
-        self.button_by_label(window, "Verificar atualizações").clicked()
+        self.button_by_label(window, "Verificar").clicked()
 
         self.button_by_label(window, "Aplicar atualização").clicked()
 
@@ -559,21 +560,329 @@ class ConfigurationWindowTests(unittest.TestCase):
         self.assertIsNotNone(button, f"missing button: {label}")
         return button
 
-    def check_button_by_label(self, window, label, index=0):
-        buttons = [
-            widget for widget in descendants(window)
-            if isinstance(widget, Gtk.CheckButton) and widget.get_label() == label
-        ]
-        self.assertGreater(len(buttons), index, f"missing check button: {label}")
-        return buttons[index]
+    def menu_items(self, window):
+        return {item.get_label(): item for item in window.add_button.get_popup().get_children()}
 
-    def remove_button_for(self, window, account_label):
-        frame = next(
-            widget for widget in descendants(window)
-            if isinstance(widget, Gtk.Frame)
-            and widget.get_label().startswith(f"{account_label} ·")
-        )
-        return self.button_by_label(frame, "Remover")
+    def test_pendingChangesAreReversibleAndDiscardRestoresSavedAccounts(self):
+        window = self.make_window(self.basic_config(), lambda _: None)
+        row = window.rows["codex-default"]
+        self.assertFalse(window.pending.get_reveal_child())
+        row.name_entry.set_text("Novo")
+        self.assertTrue(window.pending.get_reveal_child())
+        self.assertEqual(window.pending_label.get_text(), "1 alteração não salva")
+        row.name_entry.set_text("Codex pessoal")
+        self.assertFalse(window.pending.get_reveal_child())
+        row.display.set_active_id("used")
+        row.collection.set_active_id("remote-only")
+        self.assertEqual(window.pending_label.get_text(), "2 alterações não salvas")
+        row.collection.set_active_id("hybrid")
+        row.display.set_active_id("remaining")
+        self.assertFalse(window.pending.get_reveal_child())
+        row.name_entry.set_text("Rascunho")
+        window.stack.set_visible_child_name("panel")
+        window.panel_modes["max"].set_active(True)
+        self.button_by_label(window, "Descartar").clicked()
+        self.assertTrue(window.panel_modes["max"].get_active())
+        self.assertEqual(window.rows["codex-default"].name_entry.get_text(), "Codex pessoal")
+        self.assertEqual(window._draft, window.config)
+        self.assertFalse(window.pending.get_reveal_child())
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.restart_calls, [])
+
+    def test_closePromptsOnlyForChangesAndBlocksFailedSave(self):
+        window = self.make_window(self.basic_config(), lambda _: None)
+        with patch.object(Gtk.MessageDialog, "run") as ask:
+            self.assertFalse(window.emit("delete-event", None))
+            ask.assert_not_called()
+            row = window.rows["codex-default"]
+            row.name_entry.set_text("")
+            ask.return_value = Gtk.ResponseType.ACCEPT
+            self.assertTrue(window.emit("delete-event", None))
+            row.name_entry.set_text("Novo")
+            ask.return_value = Gtk.ResponseType.CANCEL
+            self.assertTrue(window.emit("delete-event", None))
+            ask.return_value = Gtk.ResponseType.REJECT
+            self.assertFalse(window.emit("delete-event", None))
+            self.assertEqual(self.restart_calls, [])
+            row.name_entry.set_text("Salvo")
+            ask.return_value = Gtk.ResponseType.ACCEPT
+            self.assertFalse(window.emit("delete-event", None))
+            self.assertEqual(self.restart_calls, ["restart"])
+            self.assertFalse(window.pending.get_reveal_child())
+            self.assertEqual(json.loads(self.path.read_text())["accounts"][0]["label"], "Salvo")
+
+    def test_secondActivationPresentsExistingEditorWithoutReloading(self):
+        app = configure.create_application()
+        self.assertEqual(app.get_application_id(), "io.github.vlduggen.AiLimitsMonitor.Configure")
+        self.assertFalse(app.get_flags() & configure.Gio.ApplicationFlags.NON_UNIQUE)
+        window = self.make_window(self.basic_config(), lambda _: None)
+        window.rows["codex-default"].name_entry.set_text("Rascunho")
+        with patch.object(app, "get_active_window", return_value=window), \
+                patch.object(window, "present") as present, patch("configure.config_path") as lookup:
+            configure.activate_editor(app)
+        present.assert_called_once()
+        lookup.assert_not_called()
+        self.assertEqual(window._draft["accounts"][0]["label"], "Rascunho")
+
+    def test_externalEditCanCancelOrReloadWithoutWritingOrRestarting(self):
+        config = self.basic_config()
+        self.write_config(config)
+        window = self.make_window(config, lambda _: None)
+        window.rows["codex-default"].name_entry.set_text("Rascunho")
+        external = self.basic_config()
+        external["accounts"][0]["label"] = "Externo"
+        self.write_config(external)
+        with patch.object(Gtk.MessageDialog, "run", return_value=Gtk.ResponseType.CANCEL):
+            self.assertFalse(window.on_save(None))
+        self.assertEqual(json.loads(self.path.read_text()), external)
+        self.assertEqual(window._draft["accounts"][0]["label"], "Rascunho")
+        with patch.object(Gtk.MessageDialog, "run", return_value=Gtk.ResponseType.REJECT):
+            self.assertFalse(window.on_save(None))
+        self.assertEqual(window.rows["codex-default"].name_entry.get_text(), "Externo")
+        self.assertFalse(window.pending.get_reveal_child())
+        self.assertEqual(self.restart_calls, [])
+        self.assertEqual(json.loads(self.path.read_text()), external)
+
+    def test_externalChangeRequiresExplicitOverwriteAndRechecksDuringDialog(self):
+        config = self.basic_config()
+        self.write_config(config)
+        window = self.make_window(config, lambda _: None)
+        row = window.rows["codex-default"]
+        row.name_entry.set_text("Meu rascunho")
+        self.path.write_text("{")
+        def answer():
+            self.path.write_text("{}")
+            return Gtk.ResponseType.ACCEPT
+        with patch.object(Gtk.MessageDialog, "run", side_effect=answer) as ask:
+            self.assertTrue(window.on_save(None))
+            self.assertEqual(ask.call_count, 2)
+            row.name_entry.set_text("Outra edição")
+            self.assertTrue(window.on_save(None))
+            self.assertEqual(ask.call_count, 2)
+        self.assertEqual(json.loads(self.path.read_text()), window._draft)
+        self.assertEqual(self.restart_calls, ["restart", "restart"])
+
+    def test_customIntervalWaitsForConfirmationAndRejectsIncompleteOrInvalidInput(self):
+        config = self.basic_config()
+        config["accounts"][0]["remotePollIntervalSeconds"] = 333
+        self.write_config(config)
+        window = self.make_window(config, lambda _: None)
+        row = window.rows["codex-default"]
+        for value in ("", "0", "29", "86401", "3.5", "9", "90", "900", "9000", "90000"):
+            row.seconds.set_text(value)
+            self.assertEqual(window._draft, config)
+            self.assertTrue(window.pending.get_reveal_child())
+            invalid = value not in ("90", "900", "9000")
+            self.assertEqual(row.interval_error.get_visible(), invalid)
+            self.assertEqual(window.save_button.get_sensitive(), not invalid)
+            if invalid:
+                self.assertFalse(window.on_save(None))
+                self.assertEqual(row.seconds.get_text(), value)
+        with patch.object(Gtk.MessageDialog, "run", return_value=Gtk.ResponseType.CANCEL):
+            self.assertTrue(window.emit("delete-event", None))
+        self.assertEqual(self.restart_calls, [])
+        self.assertEqual(json.loads(self.path.read_text()), config)
+        row.seconds.set_text("86400")
+        with patch.object(Gtk.MessageDialog, "run", return_value=Gtk.ResponseType.ACCEPT):
+            self.assertFalse(window.emit("delete-event", None))
+        self.assertEqual(json.loads(self.path.read_text())["accounts"][0]["remotePollIntervalSeconds"], 86400)
+
+    def test_intervalCommitsOnceOnEnterOrFocusOut(self):
+        config = self.basic_config()
+        config["accounts"][0]["remotePollIntervalSeconds"] = 37
+        window = self.make_window(config, lambda _: None)
+        row = window.rows["codex-default"]
+        with patch.object(window, "_update_collection", wraps=window._update_collection) as update:
+            row.seconds.set_text("30")
+            row.seconds.emit("activate")
+            row.seconds.emit("focus-out-event", None)
+            self.assertEqual(update.call_count, 1)
+            self.assertEqual(window._draft["accounts"][0]["remotePollIntervalSeconds"], 30)
+            row.seconds.set_text("39")
+            row.seconds.emit("focus-out-event", None)
+            self.assertEqual(update.call_count, 2)
+            self.assertEqual(window._draft["accounts"][0]["remotePollIntervalSeconds"], 39)
+
+    def test_retryRestartDoesNotSaveAgain(self):
+        config = self.basic_config()
+        self.write_config(config)
+        def restart():
+            self.restart_calls.append("restart")
+            if len(self.restart_calls) == 1:
+                raise RuntimeError("falha simulada")
+        window = self.make_window(config, lambda _: None, restart_service=restart)
+        window.rows["codex-default"].name_entry.set_text("Salvo")
+        with patch("configure.save_config", wraps=configure.save_config) as save:
+            self.assertFalse(window.on_save(None))
+            self.assertFalse(window.pending.get_reveal_child())
+            self.assertTrue(window.retry_restart.get_visible())
+            window.retry_restart.clicked()
+            self.assertFalse(window.retry_restart.get_visible())
+            save.assert_called_once()
+        self.assertEqual(self.restart_calls, ["restart", "restart"])
+
+    def test_legacyAllDisabledOpensForRepairButCannotBeSaved(self):
+        config = self.basic_config()
+        config["accounts"][0]["enabled"] = False
+        self.write_config(config)
+        window = self.make_window(configure.load_config(self.path), lambda _: None)
+        row = window.rows["codex-default"]
+        row.name_entry.set_text("Alterado")
+        self.assertFalse(window.on_save(None))
+        self.assertIn("pelo menos uma conta monitorada", window.status.get_text())
+        self.assertEqual(json.loads(self.path.read_text()), config)
+        self.assertTrue(row.monitor.get_sensitive())
+        row.monitor.set_active(True)
+        self.assertTrue(window.on_save(None))
+
+    def test_profileChangeAndNewAccountRequireNewerSnapshotForUsageAndIdentity(self):
+        config = self.basic_config()
+        self.write_config(config)
+        window = self.make_window(config, lambda _: "/bin/cli")
+        old = config["accounts"][0]["homeDir"]
+        new = self.home / "replacement"
+        extra = self.home / "extra"
+        new.mkdir()
+        extra.mkdir()
+        window._draft = configure.update_account_profile(window._draft, "codex-default", str(new))
+        window._add_profile("codex", str(extra), "Extra", "used")
+        first, second = window._draft["accounts"]
+        def snapshot(when, duplicate=False):
+            self.cache_path.write_text(json.dumps({
+                "createdAt": when,
+                "accounts": [
+                    dict(id=item["id"], provider="codex", status="ok",
+                         email="same@example.test" if duplicate else None,
+                         windows=[{"usedPercent": 87}])
+                    for item in (first, second)
+                ],
+            }))
+            window._refresh_account_states()
+            return [row.badge.get_text() for row in window.rows.values()]
+
+        missing = ["sem dados", "sem dados"]
+        self.assertEqual(snapshot("2001-01-01T00:00:00Z"), missing)
+        self.assertTrue(window.on_save(None))
+        self.assertEqual(snapshot("2001-01-01T00:00:00Z", True), missing)
+        self.assertEqual(snapshot(None), missing)
+        self.assertEqual(snapshot("2099-01-01T00:00:00Z"), ["13% restante", "87% usado"])
+        self.assertEqual(snapshot("2099-01-01T00:00:00Z", True), ["mesmo e-mail"] * 2)
+        window._draft = configure.update_account_profile(window._draft, "codex-default", old)
+        window._render_accounts()
+        self.assertEqual(snapshot("2099-01-01T00:00:00Z", True), ["sem dados", "87% usado"])
+
+    def test_reopenAfterProfileSaveRejectsOlderSnapshotUntilCacheRefresh(self):
+        config = self.basic_config()
+        self.write_config(config)
+        snapshot = {"createdAt": "2000-01-01T00:00:00Z", "accounts": [{
+            "provider": "codex", "id": "codex-default", "status": "ok",
+            "windows": [{"usedPercent": 14}],
+        }]}
+        self.cache_path.write_text(json.dumps(snapshot))
+        window = self.make_window(config, lambda _: None)
+        row = window.rows["codex-default"]
+        self.assertEqual(row.badge.get_text(), "sem dados")
+        snapshot["createdAt"] = "2099-01-01T00:00:00Z"
+        self.cache_path.write_text(json.dumps(snapshot))
+        window._on_cache_changed(None, None, None, configure.Gio.FileMonitorEvent.CHANGES_DONE_HINT)
+        self.assertEqual(row.badge.get_text(), "86% restante")
+
+    def test_customIntervalFromDefaultDoesNotCommitPartialInput(self):
+        config = self.basic_config()
+        window = self.make_window(config, lambda _: None)
+        row = window.rows["codex-default"]
+        row.interval.set_active_id("custom")
+        row.seconds.set_text("9000")
+        self.assertEqual(window._draft, config)
+        row.seconds.set_text("90000")
+        row.seconds.emit("focus-out-event", None)
+        self.assertEqual(window._draft, config)
+        self.assertFalse(window.save_button.get_sensitive())
+        window._render_accounts()
+        row = window.rows["codex-default"]
+        self.assertTrue(row.details.get_reveal_child())
+        self.assertEqual(row.seconds.get_text(), "90000")
+        row.interval.set_active_id("default")
+        self.assertFalse(row.interval_error.get_visible())
+        self.assertFalse(window.pending.get_reveal_child())
+
+    def test_legacyIntervalIsInheritedUntilExplicitMigrationForAllProfiles(self):
+        config = self.basic_config()
+        config["pollIntervalSeconds"] = 333
+        config["accounts"].append(dict(
+            self.account_config("claude", "c", "Claude", self.home / ".claude"),
+            remotePollIntervalSeconds=743, enabled=False,
+        ))
+        window = self.make_window(config, lambda _: None)
+        self.assertEqual(sum(isinstance(w, Gtk.InfoBar) for w in descendants(window)), 1)
+        row = window.rows["codex-default"]
+        self.assertIn("333", row.interval.get_active_text())
+        self.assertEqual(window.rows["c"].interval.get_active_id(), "custom")
+        self.assertEqual(window.rows["c"].seconds.get_text(), "743")
+        row.collection.set_active_id("remote-only")
+        self.assertNotIn("remotePollIntervalSeconds", window._draft["accounts"][0])
+        self.assertEqual(window._draft["pollIntervalSeconds"], 333)
+        self.button_by_label(window, "Usar recomendados").clicked()
+        self.assertNotIn("pollIntervalSeconds", window._draft)
+        self.assertNotIn("remotePollIntervalSeconds", window._draft["accounts"][0])
+        self.assertEqual(window._draft["accounts"][1]["remotePollIntervalSeconds"], 743)
+        self.assertEqual(window.rows["codex-default"].interval.get_active_text(), "Padrão (2 min)")
+        self.assertFalse(any(isinstance(w, Gtk.InfoBar) for w in descendants(window)))
+        self.button_by_label(window, "Descartar").clicked()
+        self.assertEqual(window._draft, config)
+
+    def test_intervalPresetsCustomAndImplicitDefault(self):
+        window = self.make_window(self.basic_config(), lambda _: None)
+        row = window.rows["codex-default"]
+        self.assertEqual(row.interval.get_active_text(), "Padrão (2 min)")
+        for seconds in (60, 120, 300, 600, 1800):
+            row.interval.set_active_id(str(seconds))
+            self.assertEqual(window._draft["accounts"][0]["remotePollIntervalSeconds"], seconds)
+        row.interval.set_active_id("custom")
+        self.assertTrue(row.seconds.get_visible())
+        row.seconds.set_text("49")
+        row.seconds.emit("activate")
+        self.assertEqual(window._draft["accounts"][0]["remotePollIntervalSeconds"], 49)
+        row.seconds.set_text("337")
+        row.seconds.emit("activate")
+        self.assertEqual(window._draft["accounts"][0]["remotePollIntervalSeconds"], 337)
+        row.interval.set_active_id("default")
+        self.assertFalse(row.seconds.get_visible())
+        self.assertEqual(window._draft, window.config)
+
+    def test_invalidExportCannotSilentlySaveOtherEdits(self):
+        config = {"accounts": [self.account_config("claude", "a", "Claude", self.home / ".claude")]}
+        window = self.make_window(config, lambda _: None)
+        row = window.rows["a"]
+        row.external_path.set_text("relativo")
+        self.assertTrue(window.pending.get_reveal_child())
+        self.assertIn("absoluto", window.status.get_text())
+        row.name_entry.set_text("Outro")
+        window.save_button.clicked()
+        self.assertFalse(self.path.exists())
+        row.external_path.set_text("/tmp/example.json")
+        window.save_button.clicked()
+        self.assertEqual(self.restart_calls, ["restart"])
+
+    def test_nameEntryIndicatesInlineEditing(self):
+        window = self.make_window(self.basic_config(), lambda _: None)
+        name = window.rows["codex-default"].name_entry
+        self.assertTrue(name.get_editable())
+        self.assertEqual(name.get_icon_name(Gtk.EntryIconPosition.SECONDARY), "document-edit-symbolic")
+
+    def test_badgeUsesLargestCachedUsageAndRejectsInvalidValues(self):
+        self.cache_path.write_text(json.dumps({"accounts": [{
+            "id": "codex-default", "provider": "codex", "status": "ok",
+            "windows": [{"usedPercent": n} for n in [5, 28, 101, "bad"]],
+        }]}))
+        window = self.make_window(self.basic_config(), lambda _: None)
+        row = window.rows["codex-default"]
+        self.assertEqual(row.badge.get_text(), "72% restante")
+        row.display.set_active_id("used")
+        self.assertEqual(row.badge.get_text(), "28% usado")
+        window._draft["accounts"][0]["homeDir"] = str(self.home / "replacement")
+        window._render_accounts()
+        self.assertEqual(window.rows["codex-default"].badge.get_text(), "sem dados")
 
     def test_existingConfigurationShowsAccountFieldsAndAddActions(self):
         codex_profile = self.home / ".codex"
@@ -597,9 +906,10 @@ class ConfigurationWindowTests(unittest.TestCase):
 
         self.assertIn("Codex pessoal", entry_values)
         self.assertIn("remaining", display_modes)
-        self.assertIn("Adicionar Claude padrão", buttons)
-        self.assertIn("Outra conta Claude…", buttons)
-        self.assertIn("Outra conta Codex…", buttons)
+        self.assertIn("Adicionar Claude padrão", self.menu_items(window))
+        self.assertNotIn("Adicionar Codex padrão", self.menu_items(window))
+        self.assertIn("Outra conta Claude…", self.menu_items(window))
+        self.assertIn("Outra conta Codex…", self.menu_items(window))
         self.assertIn("Salvar", buttons)
         self.assertIn("hybrid", display_modes)
 
@@ -615,7 +925,7 @@ class ConfigurationWindowTests(unittest.TestCase):
         original_contents = self.path.read_text(encoding="utf-8")
         window = self.make_window(config, lambda _name: "/usr/bin/provider-cli")
 
-        self.button_by_label(window, "Adicionar Claude padrão").clicked()
+        self.menu_items(window)["Adicionar Claude padrão"].activate()
         entry_values = [
             widget.get_text()
             for widget in descendants(window)
@@ -625,7 +935,13 @@ class ConfigurationWindowTests(unittest.TestCase):
         self.assertEqual(self.path.read_text(encoding="utf-8"), original_contents)
         self.assertEqual(self.restart_calls, [])
 
-        self.button_by_label(window, "Remover").clicked()
+        remove = self.button_by_label(window, "Remover conta")
+        with patch.object(Gtk.MessageDialog, "run", return_value=Gtk.ResponseType.CANCEL):
+            remove.clicked()
+        self.assertEqual(len(window._draft["accounts"]), 2)
+        with patch.object(Gtk.MessageDialog, "run", return_value=Gtk.ResponseType.ACCEPT):
+            remove.clicked()
+        self.assertFalse(window.pending.get_reveal_child())
         remaining_entries = [
             widget.get_text()
             for widget in descendants(window)
@@ -633,7 +949,7 @@ class ConfigurationWindowTests(unittest.TestCase):
         ]
         self.assertEqual(sum(value in ("Codex pessoal", "Claude pessoal") for value in remaining_entries), 1)
         self.assertEqual(self.restart_calls, [])
-        self.assertFalse(self.button_by_label(window, "Remover").get_sensitive())
+        self.assertFalse(self.button_by_label(window, "Remover conta").get_sensitive())
 
     def test_screenCanDisableAndEnableAccountsAndWarnAboutSameObservedIdentity(self):
         first_profile = self.home / ".claude-first"
@@ -649,6 +965,7 @@ class ConfigurationWindowTests(unittest.TestCase):
         second["enabled"] = False
         config = {"accounts": [first, second]}
         self.write_config(config)
+        os.utime(self.path, (1, 1))
         self.cache_path.write_text(json.dumps({
             "createdAt": "2026-10-26T12:00:00Z",
             "accounts": [
@@ -659,22 +976,17 @@ class ConfigurationWindowTests(unittest.TestCase):
 
         window = self.make_window(config, lambda _name: "/usr/bin/provider-cli")
 
-        labels = [
-            widget.get_text()
-            for widget in descendants(window)
-            if isinstance(widget, Gtk.Label)
-        ]
-        self.assertTrue(any(
-            "Mesmo e-mail observado na consulta de" in label
-            and "Claude pessoal" in label
-            for label in labels
-        ))
-        self.assertTrue(self.check_button_by_label(window, "Monitorar", 0).get_active())
-        self.assertFalse(self.check_button_by_label(window, "Monitorar", 1).get_active())
+        badge = window.rows["claude-first"].badge
+        self.assertEqual(badge.get_text(), "mesmo e-mail")
+        self.assertIn("Mesmo e-mail observado na consulta de", badge.get_tooltip_text())
+        self.assertIn("Claude pessoal", badge.get_tooltip_text())
+        self.assertEqual(window.rows["claude-second"].badge.get_text(), "desativada")
+        self.assertTrue(window.rows["claude-first"].monitor.get_active())
+        self.assertFalse(window.rows["claude-second"].monitor.get_active())
 
-        self.check_button_by_label(window, "Monitorar", 1).set_active(True)
+        window.rows["claude-second"].monitor.set_active(True)
         self.assertTrue(window._draft["accounts"][1]["enabled"])
-        self.check_button_by_label(window, "Monitorar", 0).set_active(False)
+        window.rows["claude-first"].monitor.set_active(False)
         self.assertFalse(window._draft["accounts"][0]["enabled"])
         self.assertEqual(self.restart_calls, [])
 
@@ -693,7 +1005,7 @@ class ConfigurationWindowTests(unittest.TestCase):
         self.write_config(config)
         window = self.make_window(config, lambda _name: "/usr/bin/provider-cli")
 
-        monitor = self.check_button_by_label(window, "Monitorar")
+        monitor = window.rows["claude-only"].monitor
         self.assertFalse(monitor.get_sensitive())
         self.assertTrue(monitor.get_active())
         self.assertIn("Trocar pasta…", [
@@ -717,15 +1029,16 @@ class ConfigurationWindowTests(unittest.TestCase):
         self.write_config(config)
         window = self.make_window(config, lambda _name: "/usr/bin/provider-cli")
 
-        active_remove = self.remove_button_for(window, "Claude ativa")
+        active_remove = window.rows["claude-active"].remove_button
         self.assertFalse(active_remove.get_sensitive())
-        self.remove_button_for(window, "Claude desativada").clicked()
+        with patch.object(Gtk.MessageDialog, "run", return_value=Gtk.ResponseType.ACCEPT):
+            window.rows["claude-disabled"].remove_button.clicked()
 
         self.assertEqual(
             [account["id"] for account in window._draft["accounts"]],
             ["claude-active"],
         )
-        self.assertFalse(self.remove_button_for(window, "Claude ativa").get_sensitive())
+        self.assertFalse(window.rows["claude-active"].remove_button.get_sensitive())
 
     def test_panelModePersistsIndependentlyOfAccountsAndProjectPath(self):
         from project_updates import project_settings_path, save_project_path
@@ -735,13 +1048,13 @@ class ConfigurationWindowTests(unittest.TestCase):
         settings_path.write_text('{"panelMode": [], "other": 42}', encoding="utf-8")
         config = {"accounts": []}
         window = self.make_window(config, lambda _name: None)
-        self.assertEqual(window.panel_mode.get_active_id(), "full")
-        window.panel_mode.set_active_id("summary")
+        self.assertTrue(window.panel_modes["full"].get_active())
+        window.panel_modes["summary"].set_active(True)
         save_project_path(settings_path, self.root)
         reopened = self.make_window(config, lambda _name: None)
-        self.assertEqual(reopened.panel_mode.get_active_id(), "summary")
+        self.assertTrue(reopened.panel_modes["summary"].get_active())
         for mode in ("max", "full"):
-            reopened.panel_mode.set_active_id(mode)
+            reopened.panel_modes[mode].set_active(True)
             self.assertEqual(json.loads(settings_path.read_text(encoding="utf-8")), {
                 "panelMode": mode, "projectPath": str(self.root), "other": 42,
             })
@@ -755,10 +1068,10 @@ class ConfigurationWindowTests(unittest.TestCase):
         settings_path.parent.mkdir(parents=True)
         settings_path.write_text("{", encoding="utf-8")
         window = self.make_window({"accounts": []}, lambda _name: None)
-        self.assertEqual(window.panel_mode.get_active_id(), "full")
-        window.panel_mode.set_active_id("max")
-        self.assertEqual(window.panel_mode.get_active_id(), "full")
-        self.assertIn("Não foi possível salvar", window.status.get_text())
+        self.assertTrue(window.panel_modes["full"].get_active())
+        window.panel_modes["max"].set_active(True)
+        self.assertTrue(window.panel_modes["full"].get_active())
+        self.assertIn("Não foi possível salvar", window.panel_status.get_text())
         self.assertEqual(settings_path.read_text(encoding="utf-8"), "{")
 
     def test_saveWritesAccountsAndRestartsOnce(self):
@@ -836,6 +1149,7 @@ class ConfigurationWindowTests(unittest.TestCase):
             lambda _name: "/usr/bin/provider-cli",
             restart_service=timed_out_restart,
         )
+        window.rows["codex-default"].display.set_active_id("used")
         window.on_save(None)
 
         saved = json.loads(self.path.read_text(encoding="utf-8"))
@@ -857,13 +1171,9 @@ class ConfigurationWindowTests(unittest.TestCase):
             widget.get_text() for widget in descendants(window)
             if isinstance(widget, Gtk.Label)
         ]
-        buttons = [
-            widget.get_label() for widget in descendants(window)
-            if isinstance(widget, Gtk.Button)
-        ]
 
         self.assertTrue(any("claude auth login" in label for label in labels))
-        self.assertNotIn("Adicionar Claude padrão", buttons)
+        self.assertNotIn("Adicionar Claude padrão", self.menu_items(window))
 
     def test_missingDefaultProfileShowsLoginGuidanceAndAllowsCustomFolder(self):
         config = {"accounts": [
@@ -876,18 +1186,14 @@ class ConfigurationWindowTests(unittest.TestCase):
             widget.get_text() for widget in descendants(window)
             if isinstance(widget, Gtk.Label)
         ]
-        buttons = [
-            widget.get_label() for widget in descendants(window)
-            if isinstance(widget, Gtk.Button)
-        ]
 
         self.assertTrue(any("claude auth login" in label for label in labels))
-        self.assertIn("Outra conta Claude…", buttons)
+        self.assertIn("Outra conta Claude…", self.menu_items(window))
 
     def test_missingConfigExplainsPrerequisiteWithoutCreatingInitialConfig(self):
         with patch("configure.config_path", return_value=None):
             with patch("configure.show_error") as show_error:
-                configure.main()
+                configure.activate_editor(configure.create_application())
 
         show_error.assert_called_once()
         message = show_error.call_args.args[0]

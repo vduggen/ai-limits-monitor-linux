@@ -20,7 +20,7 @@ com suporte a múltiplas contas e períodos de uso.
 - interfaces sinalizam cache ausente, inválido ou desatualizado; novas gravações
   atualizam o painel sem esperar o intervalo periódico;
 - ação **Atualizar agora** solicita uma nova consulta ao serviço do usuário;
-- seção **Atualizações** em **Configurar…** aplica commits do clone somente após
+- aba **Atualizações** em **Configurar…** aplica commits do clone somente após
   confirmação e fast-forward seguro; também permite sincronizar separadamente os
   arquivos da interface instalada a partir de um clone limpo e atualizado;
 - atalho global Cinnamon configurável para abrir/fechar o popup (padrão
@@ -56,16 +56,31 @@ dependências com:
 sudo apt install python3-gi gir1.2-gtk-3.0
 ```
 
-O item **Configurar…** do applet Cinnamon ou da extensão GNOME abre esse editor.
-Ele descobre `~/.claude` e `~/.codex` quando o CLI correspondente está instalado,
-e permite selecionar ou trocar pastas de perfil já existentes, ativar/desativar
-contas, editar rótulos/modo de exibição e remover perfis. Também sinaliza quando
-o último snapshot mostra o mesmo e-mail em mais de um perfil. **Salvar** aplica
-as alterações nas contas e solicita uma atualização do serviço do
-usuário. A interface não instala CLIs, não inicia autenticação e não lê nem guarda
-tokens: use os CLIs oficiais (`claude auth login` ou `codex login`) para preparar
-cada perfil. Desativar/remover uma conta do monitor não apaga a pasta nem encerra
-a sessão do CLI.
+Abra o editor pela engrenagem do popup, por **Configurações** no app
+Extensões do GNOME ou por **Configurar… → Abrir editor de contas** no Cinnamon.
+
+Na aba **Contas**, use **Adicionar conta** para incluir um perfil padrão
+(`~/.claude` ou `~/.codex`) detectado pelo CLI ou escolher outra pasta.
+Edite o nome na própria linha, escolha o percentual e use **Monitorar** para
+ativar ou desativar a coleta. O indicador mostra o período mais consumido no modo
+escolhido (% usado ou % restante) ou avisa quando dois perfis têm o mesmo
+e-mail. Passe o mouse para ver os detalhes. Ao reabrir o editor, os indicadores
+aguardam um cache mais recente que o arquivo de contas para evitar atribuir
+dados à pasta errada. A engrenagem da conta mostra a pasta, a coleta, o intervalo
+remoto, a integração Claude e a opção de remover a conta.
+
+O editor mantém uma única janela na sessão. Abrir de novo traz o rascunho
+atual para a frente. Se o arquivo mudar fora do editor, você pode cancelar,
+recarregar os dados do disco ou confirmar a sobrescrita. Pelo menos uma conta
+precisa estar monitorada para salvar.
+
+**Salvar** grava o rascunho e reinicia o serviço uma vez. **Descartar** restaura
+as contas salvas. Se o serviço falhar, **Tentar reiniciar novamente** repete
+somente o reinício. Ao fechar com alterações pendentes, você pode salvar, descartar
+ou cancelar o fechamento. A aba [Painel](#exibição-no-painel) salva a preferência
+automaticamente. O editor não instala CLIs nem lê ou guarda tokens.
+A autenticação continua nos CLIs oficiais (`claude auth login`
+ou `codex login`). Desativar ou remover uma conta preserva a pasta e a sessão.
 
 Em **Atualizações**, o editor GTK infere a pasta do clone quando o
 `config/accounts.json` ativo está dentro dele; outra pasta pode ser escolhida e
@@ -158,6 +173,11 @@ Use `displayMode: "used"` para mostrar o percentual consumido ou
 `remote-only`. Sem intervalo explícito, a política remota usa 600 segundos para
 Claude e 120 para Codex. `remotePollIntervalSeconds` substitui esse padrão por
 conta; o `pollIntervalSeconds` global legado continua aceito quando explícito.
+Na aba **Contas**, **Usar recomendados** remove apenas o intervalo global.
+Contas sem intervalo próprio passam a usar o padrão do provedor. Os intervalos
+individuais ficam preservados, inclusive nas contas desativadas. Para editar
+um intervalo personalizado, informe um inteiro de 30 a 86400 segundos e
+pressione Enter ou saia do campo. Confirme as alterações com **Salvar**.
 `probeTimeoutSeconds` controla o tempo máximo de cada consulta.
 
 ### Claude: fontes locais e fallback OAuth
@@ -324,7 +344,7 @@ pnpm check:usage
 
 ## Exibição no painel
 
-Abra a engrenagem do popup e escolha **Exibição no painel**. O GNOME e o
+Abra a engrenagem do popup e selecione a aba **Painel**. O GNOME e o
 Cinnamon mostram um ícone por provedor, primeiro Claude e depois Codex. As
 contas mantêm a ordem do cache dentro de cada grupo. O popup mantém os cartões
 completos em todos os modos.
@@ -367,14 +387,14 @@ chmod +x "$TARGET/configure.py"
 
 Depois, abra **Configurações do Sistema → Applets**, procure por **AI Limits Monitor for Linux** e
 adicione-o ao painel. Use **Configurar…** no menu de contexto do applet para
-editar o atalho de teclado. A engrenagem no popup abre o editor gráfico de contas,
-onde se escolhe `% restante` ou `% usado` por conta.
+editar o atalho de teclado ou selecionar **Abrir editor de contas**. A engrenagem
+no popup abre o editor gráfico de contas, onde se escolhe `% restante` ou `% usado` por conta.
 
 O UUID e o diretório de instalação do applet são
 `ai-limits-widget@vlduggen`. Se você tinha uma versão anterior instalada, remova
 essa entrada antiga do Cinnamon e adicione este applet novamente.
 
-No gerenciador de contas, **Sincronizar interface instalada** substitui, após
+No gerenciador de contas, **Atualizações → Sincronizar** substitui, após
 confirmação, o pacote do applet pelos arquivos atuais do clone. O clone precisa
 estar limpo e sem commits pendentes do upstream; aplique primeiro qualquer
 atualização disponível. Essa ação não compila o projeto nem reinicia o serviço.

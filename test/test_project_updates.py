@@ -138,6 +138,7 @@ class TemporaryProjectGitRepository(unittest.TestCase):
             "cinnamon/codex.svg": "initial codex icon\n",
             "gnome/metadata.json": '{"uuid":"ai-limits-monitor@vlduggen"}\n',
             "gnome/extension.js": "initial GNOME extension\n",
+            "gnome/prefs.js": "initial GNOME preferences\n",
             "gnome/main.js": "initial GNOME runtime\n",
             "gnome/cache-events.js": "initial cache events\n",
             "gnome/dashboard.js": "initial GNOME dashboard\n",
@@ -377,6 +378,7 @@ class ProjectFrontendSyncTests(TemporaryProjectGitRepository):
             {
                 "metadata.json": '{"uuid":"ai-limits-monitor@vlduggen"}\n',
                 "extension.js": "initial GNOME extension\n",
+                "prefs.js": "initial GNOME preferences\n",
                 "configure.py": "initial configure\n",
                 "config_paths.py": "initial config paths\n",
                 "account_config.py": "initial account config\n",
@@ -395,6 +397,23 @@ class ProjectFrontendSyncTests(TemporaryProjectGitRepository):
         )
         self.assertNotIn("pnpm", commands)
         self.assertEqual(restart_calls, [])
+
+    def test_installGnome16Then17DiscoversPreferencesFromUpdatedClone(self):
+        module = load_project_updates()
+        _, target, _, _ = self.sync_updater("gnome")
+        gnome = self.project / "gnome"
+        metadata = gnome / "metadata.json"
+        prefs = gnome / "prefs.js"
+        metadata.write_text('{"version":16}', encoding="utf-8")
+        prefs.unlink()
+        module.install_gnome_extension(self.project, target)
+        self.assertFalse((target / "prefs.js").exists())
+        metadata.write_text('{"version":17}', encoding="utf-8")
+        with self.assertRaisesRegex(FileNotFoundError, "prefs.js"):
+            module.install_gnome_extension(self.project, target)
+        prefs.write_text("GNOME 17 preferences", encoding="utf-8")
+        module.install_gnome_extension(self.project, target)
+        self.assertEqual((target / "prefs.js").read_text(), "GNOME 17 preferences")
 
     def test_gnomeInstallKeepsOnlyCurrentAndPreviousVersions(self):
         module = load_project_updates()
@@ -862,6 +881,27 @@ class ProjectUpdateApplyTests(TemporaryProjectGitRepository):
             (target / "applet.js").read_text(encoding="utf-8"),
             "updated cinnamon applet\n",
         )
+
+    def test_gnome16EditorUpdateNeedsResyncFromReopenedEditorForPreferences(self):
+        module = load_project_updates()
+        (self.seed / "gnome" / "metadata.json").write_text('{"version":17}', encoding="utf-8")
+        self.git(["add", "gnome/metadata.json"], cwd=self.seed)
+        self.push_remote_commit()
+        editor_path = self.installed_editor("gnome")
+        target = editor_path.parent
+        (target / "metadata.json").write_text('{"version":16}', encoding="utf-8")
+        updater = self.updater(
+            editor_path=editor_path, command_runner=self.command_runner([]),
+            executable_lookup=self.available_executables, service_restart=lambda: None,
+        )
+        # The process that applied the update still uses the GNOME 16 file list.
+        with patch.object(module, "_gnome_root_files", return_value=("metadata.json", "extension.js")):
+            self.assertTrue(self.apply(updater).frontend_synced)
+        self.assertFalse((target / "prefs.js").exists())
+        self.assertEqual(json.loads((target / "metadata.json").read_text())["version"], 17)
+        reopened = self.updater(editor_path=editor_path)
+        reopened.sync_current_frontend()
+        self.assertEqual((target / "prefs.js").read_text(), "initial GNOME preferences\n")
 
     def test_applyUpdatesSyncsOpenedGnomeFrontend(self):
         self.push_remote_commit()
