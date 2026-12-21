@@ -289,7 +289,7 @@ class AiLimitsApplet extends Applet.Applet {
             reactive: false,
             vertical: false,
         });
-        this.content.set_style("spacing: 16px;");
+        this.content.set_style("spacing: 14px;");
         this.actor.add(this.content);
         this.providers = {};
         this.panelIcons = [];
@@ -353,7 +353,7 @@ class AiLimitsApplet extends Applet.Applet {
                 reactive: false,
                 vertical: false,
             });
-            group.set_style("spacing: 6px; padding-top: 2px; padding-bottom: 2px; font-weight: normal;");
+            group.set_style("spacing: 4px; padding-top: 2px; padding-bottom: 2px; font-weight: normal;");
 
             const icon = new St.Icon({
                 gicon: new Gio.FileIcon({
@@ -361,15 +361,21 @@ class AiLimitsApplet extends Applet.Applet {
                 }),
                 icon_type: St.IconType.FULLCOLOR,
                 icon_size: 18,
-                style_class: "system-status-icon",
+                style_class: "ai-limits-panel-icon",
+                style: "padding: 0; margin: 0;",
                 y_align: St.Align.MIDDLE,
             });
             group.add(icon);
+            const accounts = new St.BoxLayout({
+                style_class: "ai-limits-panel-accounts",
+                style: "spacing: 5px;",
+            });
+            group.add(accounts);
             for (const [index, entry] of entries.entries()) {
                 if (index > 0) {
-                    group.add(new St.Widget({
+                    accounts.add(new St.Widget({
                         style_class: "ai-limits-account-separator",
-                        style: "width: 1px; height: 18px; background-color: rgba(255, 255, 255, 0.22);",
+                        style: "min-width: 1px; width: 1px; height: 18px; background-color: rgba(255, 255, 255, 0.40);",
                     }), { y_align: St.Align.MIDDLE, y_fill: false });
                 }
 
@@ -384,7 +390,7 @@ class AiLimitsApplet extends Applet.Applet {
                     label.connect("enter-event", () => this.set_applet_tooltip(entry.tooltip));
                     label.connect("leave-event", () => this.set_applet_tooltip(statusText));
                 }
-                group.add(label);
+                accounts.add(label);
             }
             this.content.add(group);
             this.panelIcons.push(icon);

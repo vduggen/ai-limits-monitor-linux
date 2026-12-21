@@ -5,6 +5,10 @@ Mudanças notáveis do projeto, registradas por componente. Consulte
 
 ## Unreleased
 
+- O painel do GNOME 20 e do Cinnamon 0.9.1 usa 14 px entre provedores e
+  4 px do ícone à primeira conta. Os ícones têm espaçamento próprio e os
+  divisores entre contas ganham contraste e 5 px de espaço de cada lado.
+
 - O editor compartilhado pelo GNOME 19 e pelo Cinnamon 0.9.0 inclui o tema
   GTK 3 ZorinBlue, alterna entre claro e escuro com o sistema e preserva os
   temas e a preferência de alto contraste. O campo de nome da conta usa o

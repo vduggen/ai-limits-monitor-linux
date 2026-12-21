@@ -6,6 +6,7 @@ import test from "node:test";
 import "../shared/snapshot.js";
 import { isUsageCacheEvent } from "../gnome/cache-events.js";
 
+const panelStyles = await readFile(new URL("../gnome/stylesheet.css", import.meta.url), "utf8");
 const extensionSource = await readFile(new URL("../gnome/main.js", import.meta.url), "utf8");
 
 // Shell resource:/// imports are unavailable to Node, so execute the production
@@ -325,7 +326,10 @@ test("manualRefreshSubmitsOnceAndOnlyCorrelatedResultCompletesWithoutRestart", (
 test("GNOME separates adjacent accounts and escapes panel markup", () => {
   const extension = makeEnabledExtension(makeHarness());
   const groups = [
-    { provider: "claude", entries: [{ initials: "CP", text: "Uso < 10%" }] },
+    { provider: "claude", entries: [
+      { initials: "P", text: "P 31\u2009·\u20095% ~" },
+      { initials: "A", text: "A 36\u2009·\u20098% ~ !" },
+    ] },
     { provider: "codex", entries: [
       { initials: "&<", text: "&< 30% & <40%" },
       { initials: "CB", text: "CB 50%" },
@@ -335,12 +339,15 @@ test("GNOME separates adjacent accounts and escapes panel markup", () => {
   extension._renderPanel(groups);
 
   const [claude, codex] = extension._panelEntries;
-  const [, plainLabel] = claude.children;
-  assert.equal(claude.children.length, 2);
-  assert.equal(plainLabel.properties.text, "Uso < 10%");
-  assert.equal(plainLabel.markup, undefined);
-  const [, first, separator, second, anotherSeparator, third] = codex.children;
-  assert.equal(codex.children.length, 6);
+  const [, claudeAccounts] = claude.children;
+  const [personal, claudeSeparator, alternate] = claudeAccounts.children;
+  assert.equal(claudeAccounts.children.length, 3);
+  assert.equal(claudeSeparator.properties.style_class, "ai-limits-account-separator");
+  assert.match(personal.markup, / ~$/);
+  assert.match(alternate.markup, / ~ !$/);
+  const [, codexAccounts] = codex.children;
+  const [first, separator, second, anotherSeparator, third] = codexAccounts.children;
+  assert.equal(codexAccounts.children.length, 5);
   assert.equal(separator.properties.style_class, "ai-limits-account-separator");
   assert.equal(anotherSeparator.properties.style_class, "ai-limits-account-separator");
   assert.equal(separator.properties.y_align, "center");
@@ -353,12 +360,26 @@ test("panelRendererAlignsAccountWidgetsUsingClutter", () => {
   const harness = makeHarness();
   const extension = makeEnabledExtension(harness);
 
-  extension._renderPanel([{ provider: "claude", entries: [{ text: "CP 61·50" }] }]);
+  extension.metadata = { name: "Monitor" };
+  extension.enable();
+  extension._renderPanel([{ provider: "claude", entries: [{ initials: "CP", text: "Uso < 10%" }] }]);
 
   const [group] = extension._panelEntries;
   assert.equal(group.children.length, 2);
-  assert.equal(group.children[0].properties.y_align, "center");
-  assert.equal(group.children[1].properties.y_align, "center");
+  const [icon, accounts] = group.children;
+  assert.equal(icon.properties.y_align, "center");
+  assert.equal(accounts.children[0].properties.y_align, "center");
+  assert.equal(accounts.children[0].markup, undefined);
+  assert.equal(accounts.children[0].properties.text, "Uso < 10%");
+  assert.equal(extension._panelBox.properties.style_class, "ai-limits-panel-groups");
+  assert.equal(icon.properties.style_class, "ai-limits-panel-icon");
+  assert.equal(accounts.properties.style_class, "ai-limits-panel-accounts");
+  assert.match(panelStyles, /\.ai-limits-panel-groups \{ spacing: 14px;/);
+  assert.match(panelStyles, /\.ai-limits-provider \{ spacing: 4px;/);
+  assert.match(panelStyles, /\.ai-limits-panel-accounts \{ spacing: 5px;/);
+  assert.match(panelStyles, /\.ai-limits-panel-icon \{ padding: 0; margin: 0;/);
+  assert.match(panelStyles, /\.ai-limits-account-separator \{ min-width: 1px; width: 1px;/);
+  extension.disable();
 });
 
 test("GNOME uses one icon per provider and rereads the shared panel preference", () => {
@@ -381,7 +402,7 @@ test("GNOME uses one icon per provider and rereads the shared panel preference",
     harness.setSettings(settings);
     extension._refresh();
     assert.equal(extension._panelEntries.length, 1);
-    const [icon, ...accountWidgets] = extension._panelEntries[0].children;
+    const [icon, { children: accountWidgets }] = extension._panelEntries[0].children;
     const labels = accountWidgets.filter(widget => widget.properties.style_class !== "ai-limits-account-separator");
     assert.equal(accountWidgets.length - labels.length, expected.length - 1);
     const percent = '<span alpha="45%">%</span>';

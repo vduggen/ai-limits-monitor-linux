@@ -76,8 +76,7 @@ export class AiLimitsMonitor {
                 this._refresh();
         });
         const panelBox = new St.BoxLayout({
-            style_class: 'panel-status-menu-box',
-            style: 'spacing: 16px;',
+            style_class: 'ai-limits-panel-groups',
         });
 
         this._panelBox = panelBox;
@@ -371,13 +370,15 @@ export class AiLimitsMonitor {
                     file: this.dir.get_child(`${provider}.svg`),
                 }),
                 icon_size: 18,
-                style_class: 'system-status-icon',
+                style_class: 'ai-limits-panel-icon',
                 y_align: Clutter.ActorAlign.CENTER,
             });
             group.add_child(icon);
+            const accounts = new St.BoxLayout({style_class: 'ai-limits-panel-accounts'});
+            group.add_child(accounts);
             for (const [index, entry] of entries.entries()) {
                 if (index > 0) {
-                    group.add_child(new St.Widget({
+                    accounts.add_child(new St.Widget({
                         style_class: 'ai-limits-account-separator',
                         y_align: Clutter.ActorAlign.CENTER,
                     }));
@@ -388,7 +389,7 @@ export class AiLimitsMonitor {
                     y_align: Clutter.ActorAlign.CENTER,
                 });
                 applyPanelLabelMarkup(label, entry);
-                group.add_child(label);
+                accounts.add_child(label);
                 attachTooltip(label, entry.tooltip ?? entry.text);
             }
             this._panelBox.add_child(group);

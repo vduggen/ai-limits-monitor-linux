@@ -544,7 +544,7 @@ test("Cinnamon panel and menu show provider errors and use the GNOME refresh act
   const applet = createApplet(harness);
   const initialTooltips = [...applet.headerTooltips];
 
-  assert.deepEqual(applet.content.children.map(group => group.children[1].properties.text), [
+  assert.deepEqual(applet.content.children.map(group => group.children[1].children[0].properties.text), [
     "CP 60%",
     "CT --% (erro)",
   ]);
@@ -606,7 +606,7 @@ test("Cinnamon groups labels, keeps error tooltips and changes only the panel on
     harness.setSettings(JSON.stringify({ panelMode: mode }));
     applet.refresh();
     assert.equal(applet.content.children.length, 1);
-    const [icon, ...accountWidgets] = applet.content.children[0].children;
+    const [icon, { children: accountWidgets }] = applet.content.children[0].children;
     const labels = accountWidgets.filter(widget => widget.properties.style_class !== "ai-limits-account-separator");
     assert.equal(accountWidgets.length - labels.length, expected.length - 1);
     const percent = '<span alpha="45%">%</span>';
@@ -619,7 +619,7 @@ test("Cinnamon groups labels, keeps error tooltips and changes only the panel on
       const [errorInitials, ...error] = expected[1].split(" ");
       assert.equal(labels[1].markup, `<b>${errorInitials}</b> ${error.join(" ")}`);
     }
-    assert.equal(icon.properties.style_class, "system-status-icon");
+    assert.equal(icon.properties.style_class, "ai-limits-panel-icon");
     assert.deepEqual(labels.map(label => label.properties.text), expected);
     const status = applet.tooltip;
     labels.at(-1).emit("enter-event");
@@ -635,7 +635,10 @@ test("Cinnamon groups labels, keeps error tooltips and changes only the panel on
 test("Cinnamon separates adjacent accounts and escapes panel markup", () => {
   const applet = createApplet(makeHarness(makeSnapshot()));
   const groups = [
-    { provider: "claude", entries: [{ initials: "CP", text: "Uso < 10%" }] },
+    { provider: "claude", entries: [
+      { initials: "P", text: "P 31\u2009·\u20095% ~" },
+      { initials: "A", text: "A 36\u2009·\u20098% ~ !" },
+    ] },
     { provider: "codex", entries: [
       { initials: "&<", text: "&< 30% & <40%" },
       { initials: "CB", text: "CB 50%" },
@@ -645,14 +648,18 @@ test("Cinnamon separates adjacent accounts and escapes panel markup", () => {
   applet.renderPanel(groups, "");
 
   const [claude, codex] = applet.content.children;
-  const [, plainLabel] = claude.children;
-  assert.equal(claude.children.length, 2);
-  assert.equal(plainLabel.properties.text, "Uso < 10%");
-  assert.equal(plainLabel.markup, undefined);
-  const [, first, separator, second, anotherSeparator, third] = codex.children;
-  assert.equal(codex.children.length, 6);
+  const [, claudeAccounts] = claude.children;
+  const [personal, claudeSeparator, alternate] = claudeAccounts.children;
+  assert.equal(claudeAccounts.children.length, 3);
+  assert.equal(claudeSeparator.properties.style_class, "ai-limits-account-separator");
+  assert.match(personal.markup, / ~$/);
+  assert.match(alternate.markup, / ~ !$/);
+  const [, codexAccounts] = codex.children;
+  const [first, separator, second, anotherSeparator, third] = codexAccounts.children;
+  assert.equal(codexAccounts.children.length, 5);
   assert.equal(separator.properties.style_class, "ai-limits-account-separator");
   assert.equal(anotherSeparator.properties.style_class, "ai-limits-account-separator");
+  assert.match(claudeSeparator.properties.style, /min-width: 1px; width: 1px;/);
   assert.deepEqual(separator.layoutOptions, { y_align: "middle", y_fill: false });
   assert.equal(first.markup, '<b>&amp;&lt;</b> 30<span alpha="45%">%</span> &amp; &lt;40%');
   assert.equal(second.markup, '<b>CB</b> 50<span alpha="45%">%</span>');
@@ -664,14 +671,17 @@ test("Cinnamon panel uses GNOME spacing, icon size, and centered labels", () => 
   const harness = makeHarness(makeSnapshot());
   const applet = createApplet(harness);
 
-  assert.equal(applet.content.style, "spacing: 16px;");
+  assert.equal(applet.content.style, "spacing: 14px;");
   assert.equal(applet.content.children.length, 2);
   const [group] = applet.content.children;
-  const [icon, label] = group.children;
-  assert.equal(group.style, "spacing: 6px; padding-top: 2px; padding-bottom: 2px; font-weight: normal;");
+  const [icon, accounts] = group.children;
+  const [label] = accounts.children;
+  assert.equal(group.style, "spacing: 4px; padding-top: 2px; padding-bottom: 2px; font-weight: normal;");
+  assert.equal(accounts.properties.style, "spacing: 5px;");
+  assert.equal(icon.properties.style, "padding: 0; margin: 0;");
   assert.equal(icon.properties.icon_size, 18);
   assert.equal(icon.iconSize, 18);
-  assert.equal(icon.properties.style_class, "system-status-icon");
+  assert.equal(icon.properties.style_class, "ai-limits-panel-icon");
   assert.equal(icon.properties.y_align, "middle");
   assert.equal(label.properties.style_class, undefined);
   assert.equal(label.properties.y_align, "middle");

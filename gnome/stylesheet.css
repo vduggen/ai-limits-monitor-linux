@@ -1,5 +1,8 @@
-.ai-limits-provider { spacing: 6px; padding: 2px 0; font-weight: normal; }
-.ai-limits-account-separator { width: 1px; height: 18px; background-color: rgba(255, 255, 255, 0.22); }
+.ai-limits-panel-groups { spacing: 14px; }
+.ai-limits-provider { spacing: 4px; padding: 2px 0; font-weight: normal; }
+.ai-limits-panel-icon { padding: 0; margin: 0; }
+.ai-limits-panel-accounts { spacing: 5px; }
+.ai-limits-account-separator { min-width: 1px; width: 1px; height: 18px; background-color: rgba(255, 255, 255, 0.40); }
 
 /* Native St CSS mirroring the Cinnamon applet popup (cinnamon/applet.js).
    Text colors are explicit, as in Cinnamon: inherited theme colors and opacity
