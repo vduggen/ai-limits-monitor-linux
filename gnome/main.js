@@ -20,6 +20,9 @@ const CACHE_PATH = GLib.build_filenamev([
     CACHE_DIRECTORY,
     'usage.json',
 ]);
+const SETTINGS_PATH = GLib.build_filenamev([
+    GLib.get_user_config_dir(), 'ai-limits-monitor-linux', 'settings.json',
+]);
 const CACHE_DEBOUNCE_MS = 150;
 const MONITOR_RETRY_SECONDS = 5;
 const REFRESH_TIMEOUT_SECONDS = 60;
@@ -306,9 +309,9 @@ export class AiLimitsMonitor {
         }
     }
 
-    _readSnapshot() {
+    _readText(path) {
         try {
-            const [ok, contents] = GLib.file_get_contents(CACHE_PATH);
+            const [ok, contents] = GLib.file_get_contents(path);
             if (!ok)
                 return null;
 
@@ -323,11 +326,12 @@ export class AiLimitsMonitor {
             return;
 
         const snapshotApi = globalThis.AiLimitsSnapshot;
-        const snapshotText = this._readSnapshot();
+        const snapshotText = this._readText(CACHE_PATH);
         const snapshot = snapshotApi.buildSnapshotView(snapshotText);
         this._snapshot = snapshot;
-        const panelLabels = snapshotApi.buildPanelLabels(snapshot);
-        this._renderPanel(panelLabels.entries);
+        const mode = snapshotApi.panelModeFromSettings(this._readText(SETTINGS_PATH));
+        const panelLabels = snapshotApi.buildPanelLabels(snapshot, mode);
+        this._renderPanel(panelLabels.groups);
         this._renderMenu();
         // The view model does not carry refreshResult; read it from the raw cache.
         try {
@@ -337,12 +341,12 @@ export class AiLimitsMonitor {
         }
     }
 
-    _renderPanel(entries) {
+    _renderPanel(groups) {
         for (const group of this._panelEntries)
             group.destroy();
         this._panelEntries = [];
 
-        for (const entry of entries) {
+        for (const {provider, entries} of groups) {
             const group = new St.BoxLayout({
                 style_class: 'ai-limits-provider',
                 vertical: false,
@@ -351,19 +355,21 @@ export class AiLimitsMonitor {
 
             const icon = new St.Icon({
                 gicon: new Gio.FileIcon({
-                    file: this.dir.get_child(`${entry.provider}.svg`),
+                    file: this.dir.get_child(`${provider}.svg`),
                 }),
                 icon_size: 18,
                 style_class: 'system-status-icon',
                 y_align: Clutter.ActorAlign.CENTER,
             });
-            const label = new St.Label({
-                text: entry.text,
-                y_align: Clutter.ActorAlign.CENTER,
-            });
             group.add_child(icon);
-            group.add_child(label);
-            attachTooltip(group, entry.tooltip ?? entry.text);
+            for (const entry of entries) {
+                const label = new St.Label({
+                    text: entry.text,
+                    y_align: Clutter.ActorAlign.CENTER,
+                });
+                group.add_child(label);
+                attachTooltip(label, entry.tooltip ?? entry.text);
+            }
             this._panelBox.add_child(group);
             this._panelEntries.push(group);
         }

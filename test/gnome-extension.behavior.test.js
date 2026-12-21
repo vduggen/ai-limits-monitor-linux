@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import "../shared/snapshot.js";
 import { isUsageCacheEvent } from "../gnome/cache-events.js";
 
 const extensionSource = await readFile(new URL("../gnome/main.js", import.meta.url), "utf8");
@@ -80,7 +81,7 @@ class FileMonitor {
   }
 }
 
-function makeHarness() {
+function makeHarness(snapshotApi) {
   let nextSourceId = 1;
   const sources = new Map();
   const removedSources = [];
@@ -90,6 +91,7 @@ function makeHarness() {
   const refreshResults = new Map();
   const monitor = new FileMonitor();
   const cacheDirectory = "/tmp/opencode-ai-limits-test/ai-limits-widget";
+  let settings = null;
   let snapshot = { createdAt: "before-refresh" };
 
   class Widget {
@@ -125,6 +127,7 @@ function makeHarness() {
     PRIORITY_DEFAULT: 0,
     SOURCE_REMOVE: false,
     SOURCE_CONTINUE: true,
+    get_user_config_dir: () => "/config",
     get_user_cache_dir: () => "/tmp/opencode-ai-limits-test",
     build_filenamev: (parts) => path.posix.join(...parts),
     timeout_add: (_priority, milliseconds, callback) => schedule(milliseconds, callback),
@@ -134,7 +137,11 @@ function makeHarness() {
       sources.delete(id);
       return true;
     },
-    file_get_contents: () => [true, new TextEncoder().encode(JSON.stringify(snapshot))],
+    file_get_contents: (filePath) => {
+      if (filePath === "/config/ai-limits-monitor-linux/settings.json")
+        return settings === null ? [false, null] : [true, new TextEncoder().encode(settings)];
+      return [true, new TextEncoder().encode(JSON.stringify(snapshot))];
+    },
     uuid_string_random: () => 'cfb74467-4d34-4c12-9187-6b71a1f61111',
   };
   const Gio = {
@@ -218,9 +225,10 @@ function makeHarness() {
     }},
     PopupMenu,
     isUsageCacheEvent,
-    { AiLimitsSnapshot: {
+    { AiLimitsSnapshot: snapshotApi ?? {
+      ...globalThis.AiLimitsSnapshot,
       buildMenuView: () => ({ statusText: "Status", emptyText: "Sem dados", groups: [] }),
-      buildPanelLabels: () => ({ entries: [] }),
+      buildPanelLabels: () => ({ groups: [] }),
       buildMenuAccounts: (view) => (view.accounts ?? []).filter((account) => account.status !== "unsupported"),
       buildSnapshotView: (contents) => contents === null ? { createdAt: null } : JSON.parse(contents),
     }},
@@ -248,6 +256,7 @@ function makeHarness() {
     requests,
     removedSources,
     refreshResults,
+    setSettings(text) { settings = text; },
     setSnapshot(value) {
       snapshot = value;
     },
@@ -312,12 +321,40 @@ test("panelRendererAlignsAccountWidgetsUsingClutter", () => {
   const harness = makeHarness();
   const extension = makeEnabledExtension(harness);
 
-  extension._renderPanel([{ provider: "claude", text: "CP 61% · 50%" }]);
+  extension._renderPanel([{ provider: "claude", entries: [{ text: "CP 61·50" }] }]);
 
   const [group] = extension._panelEntries;
   assert.equal(group.children.length, 2);
   assert.equal(group.children[0].properties.y_align, "center");
   assert.equal(group.children[1].properties.y_align, "center");
+});
+
+test("GNOME uses one icon per provider and rereads the shared panel preference", () => {
+  const harness = makeHarness(globalThis.AiLimitsSnapshot);
+  const extension = makeEnabledExtension(harness);
+  const windows = [
+    { id: "s", label: "Sessão", kind: "session", usedPercent: 70, remainingPercent: 30 },
+    { id: "w", label: "Semanal", kind: "weekly", usedPercent: 90, remainingPercent: 10 },
+  ];
+  harness.setSnapshot({ version: 1, createdAt: new Date().toISOString(), accounts: [
+    { provider: "codex", id: "a", label: "A", status: "ok", windows },
+    { provider: "codex", id: "b", label: "B", status: "error", error: "Falha B", windows: [] },
+  ] });
+  for (const [settings, expected] of [
+    [null, ["A 30·10", "B --% (erro)"]],
+    ['{"panelMode":"max"}', ["A 10%", "B --% (erro)"]],
+    ['{"panelMode":"summary"}', ["10% ×2 !"]],
+    ["{", ["A 30·10", "B --% (erro)"]],
+  ]) {
+    harness.setSettings(settings);
+    extension._refresh();
+    assert.equal(extension._panelEntries.length, 1);
+    const [icon, ...labels] = extension._panelEntries[0].children;
+    assert.equal(icon.properties.gicon.file.name, "codex.svg");
+    assert.deepEqual(labels.map(label => label.properties.text), expected);
+    assert.match(labels.at(-1).tooltipText, /Falha B/);
+    assert.equal(extension._dashboard.updated.accounts.length, 2);
+  }
 });
 
 test("manualRefreshReportsPrivateWriteFailureAndTimeout", () => {

@@ -25,7 +25,7 @@
     },
     "accounts-info": {
         "type": "label",
-        "description": "Use a engrenagem no popup para abrir o editor de contas. Ele mostra as contas configuradas e permite escolher % restante ou % usado para cada uma."
+        "description": "Use a engrenagem no popup para abrir o editor de contas. Em Exibição no painel, escolha os períodos por conta, o limite mais crítico ou o resumo por provedor. Cada conta pode mostrar % restante ou % usado."
     },
     "open-menu-hotkey": {
         "type": "keybinding",

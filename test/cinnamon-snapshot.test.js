@@ -130,10 +130,12 @@ for (const { name, text } of cases) {
       JSON.parse(JSON.stringify(scriptSnapshot.buildMenuView(scriptView, NOW))),
       buildModuleMenuView(moduleView, NOW),
     );
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(scriptSnapshot.buildPanelLabels(scriptView))),
-      buildModulePanelLabels(moduleView),
-    );
+    for (const mode of ["full", "max", "summary", "invalid"]) {
+      assert.deepEqual(
+        JSON.parse(JSON.stringify(scriptSnapshot.buildPanelLabels(scriptView, mode))),
+        buildModulePanelLabels(moduleView, mode),
+      );
+    }
   });
 }
 
@@ -155,10 +157,15 @@ test("menuAccountsFollowThePanelOrderAndSkipUnsupported", () => {
   }), NOW);
 
   const cardIds = Array.from(scriptSnapshot.buildMenuAccounts(view), (entry) => entry.id);
-  const panelInitials = scriptSnapshot.buildPanelLabels(view).entries.map((entry) => entry.initials);
+  const { groups, entries } = scriptSnapshot.buildPanelLabels(view);
+  assert.deepEqual(Array.from(groups, group => group.provider), ["claude", "codex"]);
+  assert.deepEqual(Array.from(groups, group => Array.from(group.entries, entry => entry.initials)),
+    [["CP", "CT"], ["CP", "CB"]]);
+  assert.deepEqual(Array.from(scriptSnapshot.buildPanelLabels(view, "summary").entries, entry => entry.text),
+    ["90% ×2", "90% ×2"]);
 
   assert.deepEqual(cardIds, ["claude-pessoal", "claude-team", "codex-plus", "codex-business"]);
-  assert.equal(panelInitials.length, cardIds.length);
+  assert.equal(entries.length, cardIds.length);
   assert.deepEqual(
     Array.from(scriptSnapshot.buildMenuAccounts(view), (entry) => entry.provider),
     Array.from(scriptSnapshot.buildPanelLabels(view).entries, (entry) => entry.provider),

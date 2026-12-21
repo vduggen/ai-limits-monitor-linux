@@ -59,8 +59,8 @@ detecta os perfis padrão `~/.claude` e `~/.codex` quando o CLI correspondente e
 disponível e permite adicionar ou trocar pastas de perfil existentes. Na mesma
 tela, você pode ativar/desativar/remover contas e editar rótulos e modo (`% restante` ou
 `% usado`). A tela avisa quando o último snapshot observa o mesmo e-mail em mais
-de um perfil. Mantenha pelo menos uma conta monitorada. **Salvar** grava tudo
-junto e solicita uma única atualização do serviço do usuário.
+de um perfil. Mantenha pelo menos uma conta monitorada. **Salvar** grava as alterações
+das contas e solicita uma única atualização do serviço do usuário.
 Cada conta também possui modo de coleta e intervalo remoto. Os novos controles
 preservam as demais configurações. A ponte Claude é opt-in: revise o preview e
 confirme a instalação separadamente. Team pode não fornecer quota pela statusline.
@@ -97,11 +97,12 @@ instalada, o JSON será salvo mas o pedido de restart automático mostrará erro
 reinicie esse processo manualmente. Com `ai-limits-widget.service` instalado, o
 gerenciador solicitará o restart do serviço.
 
-O indicador mostra cada logo ao lado do percentual configurado por conta, sem
-letras auxiliares. O popup organiza cada conta em um cartão com provedor e plano,
-identificação da conta, barras para os percentuais e os horários de reset das
-janelas disponíveis. Erros de consulta continuam visíveis no cartão. O ícone de
-configuração abre um editor gráfico com uma opção real para cada conta.
+Em **Exibição no painel**, escolha os dois períodos por conta (`CP 28·5`),
+o limite mais crítico por conta (`CP 5%`) ou o resumo por provedor (`5% ×2`).
+Cada provedor tem um único ícone. O editor salva o [modo do painel](../README.md#exibição-no-painel)
+automaticamente para Cinnamon e GNOME. Abra o popup para ver a mudança.
+Os cartões continuam mostrando identificação, plano, barras de percentual,
+horários de reset e erros de consulta.
 
 O applet acompanha gravações do cache e atualiza o painel imediatamente, mantendo
 uma leitura periódica como fallback. O popup identifica cache ausente, inválido
@@ -110,11 +111,7 @@ como antigas e incluem idade e fonte. Use o ícone de atualizar no cabeçalho pa
 serviço do usuário; é necessário ter `ai-limits-widget.service` instalado e ativo
 para essa ação.
 
-No painel, cada conta utilizável aparece em uma entrada própria com o logo do
-provedor, as iniciais do nome e os dois percentuais principais. O nome completo
-continua disponível no popup detalhado.
-
-Para configuração avançada, o campo também pode ser editado diretamente em
+Para escolher o percentual usado ou restante por conta, também é possível editar
 `config/accounts.json`. Cada conta pode usar:
 
 ```json

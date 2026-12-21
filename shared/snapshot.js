@@ -625,7 +625,98 @@ var AiLimitsSnapshot = (function () {
         }, []);
     }
 
-    function buildPanelLabels(snapshotView) {
+    function panelModeFromSettings(text) {
+        try {
+            var settings = JSON.parse(text);
+            if (isRecord(settings) && (settings.panelMode === "max" || settings.panelMode === "summary"))
+                return settings.panelMode;
+        } catch (error) {
+            // A damaged preference file must not hide the usage snapshot.
+        }
+        return "full";
+    }
+
+    function panelAccount(account, nowMs) {
+        var observed = account.windows.some(hasObservationTimestamp);
+        var failed = account.status === "error";
+        // A failed refresh may carry a timestamped local reading and its warning.
+        var canShowValues = !failed || (observed && Boolean(account.error));
+        var windows = canShowValues ? account.windows : [];
+        var tooltip = null;
+        if (account.error)
+            tooltip = account.label + " · Sessão · Semanal · " + account.error;
+        else if (failed)
+            tooltip = account.label + " · Não foi possível consultar esta conta.";
+        var critical = windows.reduce(function (worst, window) {
+            return !worst || window.usedPercent > worst.usedPercent ? window : worst;
+        }, null);
+        return {
+            account: account,
+            critical: critical,
+            retained: Boolean(critical) && (failed || windows.some(function (window) {
+                return hasObservationTimestamp(window) && windowObservationState(window, nowMs) !== "observed";
+            })),
+            warning: Boolean(critical && account.error && observed),
+            tooltip: tooltip,
+        };
+    }
+
+    function criticalPercent(item) {
+        if (!item.critical) return "--% (erro)";
+        var value = item.account.displayMode === "used"
+            ? item.critical.usedPercent : item.critical.remainingPercent;
+        return value + "%";
+    }
+
+    function panelMarkers(items, staleMarker) {
+        var retained = items.some(function (item) { return item.retained; });
+        var partial = items.some(function (item) { return !item.critical; })
+            && items.some(function (item) { return item.critical; });
+        var warning = partial || items.some(function (item) { return item.warning; });
+        var stale = items.some(function (item) { return item.account.stale; });
+        return (retained ? " ~" : "") + (warning ? " !" : "") + (stale ? " (antigo)" : staleMarker);
+    }
+
+    function accountPanelEntry(item, mode, staleMarker) {
+        var account = item.account;
+        var initials = accountInitials(account);
+        var value = criticalPercent(item);
+        if (item.critical && mode !== "max") {
+            // Retained observations can be displayed even while the provider reports an error.
+            var indicators = providerIndicators([Object.assign({}, account, { status: "ok" })], account.provider);
+            value = indicators.map(function (indicator) { return indicator.value; }).join("·");
+            if (indicators.length === 1) value += "%";
+        }
+        var entry = {
+            provider: account.provider,
+            initials: initials,
+            text: initials + " " + value + panelMarkers([item], staleMarker),
+        };
+        if (item.tooltip) entry.tooltip = item.tooltip;
+        return entry;
+    }
+
+    function summaryPanelEntry(items, staleMarker) {
+        var worst = items.reduce(function (previous, current) {
+            if (!current.critical) return previous;
+            return !previous.critical || current.critical.usedPercent > previous.critical.usedPercent
+                ? current : previous;
+        });
+        var value = criticalPercent(worst);
+        var mode = worst.account.displayMode;
+        if (worst.critical && items.some(function (item) { return item.account.displayMode !== mode; }))
+            value += mode === "used" ? " usado" : " restante";
+
+        var entry = {
+            provider: worst.account.provider,
+            text: value + " ×" + items.length + panelMarkers(items, staleMarker),
+        };
+        var errors = items.map(function (item) { return item.tooltip; }).filter(Boolean);
+        if (errors.length) entry.tooltip = errors.join("\n");
+        return entry;
+    }
+
+    function buildPanelLabels(snapshotView, mode) {
         var staleMarker = snapshotView.state === "stale"
             ? " (antigo)"
             : snapshotView.timestampInFuture
@@ -633,42 +724,17 @@ var AiLimitsSnapshot = (function () {
                 : "";
         var providers = ["claude", "codex"];
         var accounts = Array.isArray(snapshotView.accounts) ? snapshotView.accounts : [];
-        var entries = [];
+        var nowMs = Date.parse(snapshotView.createdAt) + (snapshotView.ageMs || 0);
+        var groups = [];
         providers.forEach(function (provider) {
-            accounts.filter(function (account) {
-                return account.provider === provider && (
-                    account.status === "error"
-                    || (account.status === "ok" && Array.isArray(account.windows) && account.windows.length > 0)
-                );
-                }).forEach(function (account) {
-                    var initials = accountInitials(account);
-                var hasLocalObservation = account.windows.some(hasObservationTimestamp);
-                var values = providerIndicators([Object.assign({}, account, { status: "ok" })], provider).map(function (indicator) {
-                        return indicator.value + "%";
-                    }).join(" · ");
-                var accountStaleMarker = account.stale ? " (antigo)" : staleMarker;
-                var canShowRetainedValues = account.status !== "error"
-                    || (hasLocalObservation && Boolean(account.error));
-                var shownValues = canShowRetainedValues ? values : "";
-                var entry = {
-                    provider: provider,
-                    initials: initials,
-                    text: account.status === "error" && !shownValues
-                        ? initials + " --% (erro)" + accountStaleMarker
-                        : initials + " " + (shownValues || "--%")
-                            + (account.status === "error" || account.windows.some(function (window) {
-                                return hasObservationTimestamp(window)
-                                    && windowObservationState(window, Date.parse(snapshotView.createdAt)
-                                        + (snapshotView.ageMs || 0)) !== "observed";
-                            }) ? " ~" : "")
-                            + (account.error && hasLocalObservation && shownValues ? " !" : "")
-                            + (accountStaleMarker || ""),
-                };
-                if (account.status === "error" && account.error)
-                    entry.tooltip = account.label + " · Sessão · Semanal"
-                        + (account.error ? " · " + account.error : "");
-                entries.push(entry);
-            });
+            var items = accounts.filter(function (account) {
+                return account.provider === provider && (account.status === "error"
+                    || (account.status === "ok" && account.windows.length > 0));
+            }).map(function (account) { return panelAccount(account, nowMs); });
+            if (!items.length) return;
+            var entries = mode === "summary" ? [summaryPanelEntry(items, staleMarker)]
+                : items.map(function (item) { return accountPanelEntry(item, mode, staleMarker); });
+            groups.push({ provider: provider, entries: entries });
         });
 
         var labels = {};
@@ -685,7 +751,9 @@ var AiLimitsSnapshot = (function () {
                 : "--%";
             labels[provider] = label + " " + value + providerStaleMarker;
         });
-        labels.entries = entries;
+        labels.groups = groups;
+        // Keep the flat entries for consumers of the original snapshot API.
+        labels.entries = groups.flatMap(function (group) { return group.entries; });
         return labels;
     }
 
@@ -712,6 +780,7 @@ var AiLimitsSnapshot = (function () {
         buildWindowView: buildWindowView,
         formatSnapshotAge: formatSnapshotAge,
         formatReset: formatReset,
+        panelModeFromSettings: panelModeFromSettings,
         popupContentWidth: popupContentWidth,
         windowObservationState: windowObservationState,
     };

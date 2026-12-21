@@ -25,9 +25,8 @@ com suporte a múltiplas contas e períodos de uso.
   arquivos da interface instalada a partir de um clone limpo e atualizado;
 - atalho global Cinnamon configurável para abrir/fechar o popup (padrão
   `Super+Alt+A`, sem depender de teclas de pontuação do layout ABNT2);
-- painel com uma entrada por conta utilizável, mostrando o logo, as iniciais da
-  conta e os dois principais períodos; o nome completo continua disponível no
-  popup detalhado;
+- painel com um ícone por provedor e três [modos de exibição](#exibição-no-painel)
+  para ajustar o espaço ocupado pelas contas;
 - Cinnamon e GNOME compartilham a validação do snapshot, os indicadores e os
   estados de atualização; só os adaptadores visuais são específicos de cada Shell;
 - popup Cinnamon em cartões por conta, com plano, e-mail, percentuais em barras,
@@ -61,8 +60,8 @@ O item **Configurar…** do applet Cinnamon ou da extensão GNOME abre esse edit
 Ele descobre `~/.claude` e `~/.codex` quando o CLI correspondente está instalado,
 e permite selecionar ou trocar pastas de perfil já existentes, ativar/desativar
 contas, editar rótulos/modo de exibição e remover perfis. Também sinaliza quando
-o último snapshot mostra o mesmo e-mail em mais de um perfil. As alterações são
-aplicadas juntas por **Salvar**, que solicita uma atualização do serviço do
+o último snapshot mostra o mesmo e-mail em mais de um perfil. **Salvar** aplica
+as alterações nas contas e solicita uma atualização do serviço do
 usuário. A interface não instala CLIs, não inicia autenticação e não lê nem guarda
 tokens: use os CLIs oficiais (`claude auth login` ou `codex login`) para preparar
 cada perfil. Desativar/remover uma conta do monitor não apaga a pasta nem encerra
@@ -322,6 +321,34 @@ AI_LIMITS_CONFIG=/caminho/accounts.json \
 AI_LIMITS_CACHE=/caminho/usage.json \
 pnpm check:usage
 ```
+
+## Exibição no painel
+
+Abra a engrenagem do popup e escolha **Exibição no painel**. O GNOME e o
+Cinnamon mostram um ícone por provedor, primeiro Claude e depois Codex. As
+contas mantêm a ordem do cache dentro de cada grupo. O popup mantém os cartões
+completos em todos os modos.
+
+| Opção | `panelMode` | Exemplo para duas contas Codex |
+| --- | --- | --- |
+| Sessão e semana por conta (padrão) | `full` | `CB1 28·5  CB2 40·70` |
+| Limite mais crítico por conta | `max` | `CB1 5%  CB2 40%` |
+| Resumo por provedor | `summary` | `5% ×2` |
+
+Em `full`, o ponto separa os dois percentuais principais, normalmente sessão e
+semana. Um valor isolado mantém o sinal de percentual. Os outros modos escolhem
+a janela de maior uso e mostram o percentual usado ou restante conforme a conta.
+Se as contas usam modos diferentes, o resumo indica **usado** ou **restante**.
+
+O resumo conta as contas que apareceriam no painel, inclusive as com erro.
+Quando só parte delas tem valores, `!` sinaliza a falha. Sem valores, aparece
+`--% (erro)`. Passe o mouse sobre o rótulo para ver os erros por conta.
+
+O editor salva a escolha automaticamente em `panelMode` no arquivo
+`$XDG_CONFIG_HOME/ai-limits-monitor-linux/settings.json` (por padrão,
+`~/.config/ai-limits-monitor-linux/settings.json`). A preferência vale para as
+duas interfaces. Abra o popup para aplicá-la ou aguarde a próxima leitura, em
+até 30 segundos. Um valor ausente ou inválido usa `full`.
 
 ## Applet Cinnamon
 

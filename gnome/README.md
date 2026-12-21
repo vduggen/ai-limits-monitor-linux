@@ -80,21 +80,24 @@ Shell descubra a nova extensão. Depois habilite-a:
 gnome-extensions enable ai-limits-monitor@vlduggen
 ```
 
-Cada conta utilizável aparece em uma entrada horizontal com o logo do provedor,
-as iniciais do nome e até dois percentuais, respeitando `% restante` ou `% usado`
-da configuração daquela conta. Contas sem limites utilizáveis não ocupam espaço
-no painel. Clique nele para ver a idade do snapshot, contas, planos, períodos e
-horários de reset. Snapshots antigos são marcados como **antigo** no painel e
-como desatualizados no menu. A extensão só lê o cache; as consultas continuam
-sendo feitas pelo daemon.
+O painel exibe um ícone por provedor. Em **Configurar… → Exibição no painel**,
+escolha os dois períodos por conta (`CP 28·5`), o limite mais crítico por conta
+(`CP 5%`) ou o resumo por provedor (`5% ×2`). O editor salva o
+[modo do painel](../README.md#exibição-no-painel) automaticamente para GNOME
+e Cinnamon. A extensão relê a preferência ao abrir o menu e a cada atualização
+do painel. O daemon continua responsável pelas consultas.
+
+Clique no indicador para ver a idade do snapshot, contas, planos, períodos e
+horários de reset em qualquer modo. Snapshots antigos são marcados como
+**antigo** no painel e como desatualizados no menu.
 
 **Configurar…** abre o gerenciador visual de contas. Ele detecta os perfis padrão
 dos CLIs e permite adicionar/trocar pastas existentes, ativar/desativar/remover
 contas, editar rótulos/modos e avisar quando o último snapshot observa o mesmo
 e-mail em mais de um perfil. Mantenha pelo menos uma conta monitorada. É
 necessário ter uma configuração existente; a interface não cria o primeiro
-`config/accounts.json`. **Salvar** grava as alterações e reinicia o serviço uma
-única vez. Desativar/remover uma conta do monitor não apaga a pasta nem encerra a
+`config/accounts.json`. **Salvar** grava as alterações nas contas e reinicia
+o serviço uma única vez. Desativar/remover uma conta do monitor não apaga a pasta nem encerra a
 sessão do CLI. Nenhuma dessas ações exige logout/login.
 
 A seção **Atualizações** verifica commits do clone e permite escolher a pasta do

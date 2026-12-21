@@ -29,7 +29,7 @@ test("GNOME menu renders an explicit no-limits message for empty accounts", () =
   assert.match(dashboardSource, /view\.emptyText/);
 });
 
-test("GNOME panel renders per-account provider icons and installs their assets", async () => {
+test("GNOME panel renders provider groups and installs their assets", async () => {
   const readme = await readFile(new URL("../gnome/README.md", import.meta.url), "utf8");
   const gnomeFiles = await readdir(new URL("../gnome/", import.meta.url));
 
@@ -43,7 +43,7 @@ test("GNOME panel renders per-account provider icons and installs their assets",
     await readFile(new URL("../gnome/codex.svg", import.meta.url), "utf8"),
     await readFile(new URL("../cinnamon/codex.svg", import.meta.url), "utf8"),
   );
-  assert.match(extensionSource, /panelLabels\.entries/);
+  assert.match(extensionSource, /panelLabels\.groups/);
   assert.match(extensionSource, /new Gio\.FileIcon/);
   assert.match(extensionSource, /entry\.text/);
   assert.match(extensionSource, /const icon = new St\.Icon\([\s\S]*?y_align: Clutter\.ActorAlign\.CENTER/);

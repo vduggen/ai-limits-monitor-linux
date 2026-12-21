@@ -126,6 +126,9 @@ class ConfigurationWindowTests(unittest.TestCase):
         Gtk.init_check([])
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary_directory.name)
+        environment = patch.dict(os.environ, {"XDG_CONFIG_HOME": str(self.root / "config-home")})
+        environment.start()
+        self.addCleanup(environment.stop)
         self.home = self.root / "home"
         self.home.mkdir()
         self.path = self.root / "config" / "accounts.json"
@@ -723,6 +726,40 @@ class ConfigurationWindowTests(unittest.TestCase):
             ["claude-active"],
         )
         self.assertFalse(self.remove_button_for(window, "Claude ativa").get_sensitive())
+
+    def test_panelModePersistsIndependentlyOfAccountsAndProjectPath(self):
+        from project_updates import project_settings_path, save_project_path
+
+        settings_path = project_settings_path()
+        settings_path.parent.mkdir(parents=True)
+        settings_path.write_text('{"panelMode": [], "other": 42}', encoding="utf-8")
+        config = {"accounts": []}
+        window = self.make_window(config, lambda _name: None)
+        self.assertEqual(window.panel_mode.get_active_id(), "full")
+        window.panel_mode.set_active_id("summary")
+        save_project_path(settings_path, self.root)
+        reopened = self.make_window(config, lambda _name: None)
+        self.assertEqual(reopened.panel_mode.get_active_id(), "summary")
+        for mode in ("max", "full"):
+            reopened.panel_mode.set_active_id(mode)
+            self.assertEqual(json.loads(settings_path.read_text(encoding="utf-8")), {
+                "panelMode": mode, "projectPath": str(self.root), "other": 42,
+            })
+        self.assertEqual(self.restart_calls, [])
+        self.assertFalse(self.path.exists())
+
+    def test_invalidPanelSettingsUseFullAndReportWriteFailureWithoutOverwriting(self):
+        from project_updates import project_settings_path
+
+        settings_path = project_settings_path()
+        settings_path.parent.mkdir(parents=True)
+        settings_path.write_text("{", encoding="utf-8")
+        window = self.make_window({"accounts": []}, lambda _name: None)
+        self.assertEqual(window.panel_mode.get_active_id(), "full")
+        window.panel_mode.set_active_id("max")
+        self.assertEqual(window.panel_mode.get_active_id(), "full")
+        self.assertIn("Não foi possível salvar", window.status.get_text())
+        self.assertEqual(settings_path.read_text(encoding="utf-8"), "{")
 
     def test_saveWritesAccountsAndRestartsOnce(self):
         codex_profile = self.home / ".codex"

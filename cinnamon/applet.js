@@ -17,14 +17,17 @@ const CACHE_PATH = GLib.build_filenamev([
     CACHE_DIRECTORY,
     "usage.json",
 ]);
+const SETTINGS_PATH = GLib.build_filenamev([
+    GLib.get_user_config_dir(), "ai-limits-monitor-linux", "settings.json",
+]);
 const CACHE_DEBOUNCE_MS = 150;
 const MONITOR_RETRY_SECONDS = 5;
 const REFRESH_TIMEOUT_SECONDS = 60;
 const SNAPSHOT_REFRESH_SECONDS = 30;
 
-function readSnapshotText() {
+function readText(path) {
     try {
-        const [ok, contents] = GLib.file_get_contents(CACHE_PATH);
+        const [ok, contents] = GLib.file_get_contents(path);
         if (!ok) return null;
         return ByteArray.toString(contents);
     } catch (error) {
@@ -277,7 +280,7 @@ class AiLimitsApplet extends Applet.Applet {
         this.content.set_style("spacing: 6px;");
         this.actor.add(this.content);
         this.providers = {};
-        this.panelEntries = [];
+        this.panelIcons = [];
         this.addProvider("claude", metadata.path || ".", "claude.svg");
         this.addProvider("codex", metadata.path || ".", "codex.svg");
 
@@ -328,11 +331,11 @@ class AiLimitsApplet extends Applet.Applet {
         };
     }
 
-    renderPanel(entries) {
+    renderPanel(groups, statusText) {
         this.content.remove_all_children();
-        this.panelEntries = [];
+        this.panelIcons = [];
 
-        for (const entry of entries) {
+        for (const { provider, entries } of groups) {
             const group = new St.BoxLayout({
                 style_class: "ai-limits-provider",
                 reactive: false,
@@ -342,23 +345,29 @@ class AiLimitsApplet extends Applet.Applet {
 
             const icon = new St.Icon({
                 gicon: new Gio.FileIcon({
-                    file: Gio.file_new_for_path(this.providers[entry.provider].iconPath),
+                    file: Gio.file_new_for_path(this.providers[provider].iconPath),
                 }),
                 icon_type: St.IconType.FULLCOLOR,
                 icon_size: 18,
                 style_class: "system-status-icon",
                 y_align: St.Align.MIDDLE,
             });
-            const label = new St.Label({
-                text: entry.text,
-                reactive: false,
-                y_align: St.Align.MIDDLE,
-            });
-
             group.add(icon);
-            group.add(label);
+            for (const entry of entries) {
+                const label = new St.Label({
+                    text: entry.text,
+                    reactive: Boolean(entry.tooltip),
+                    y_align: St.Align.MIDDLE,
+                });
+                if (entry.tooltip) {
+                    // Reuse the applet tooltip so two tooltips never overlap.
+                    label.connect("enter-event", () => this.set_applet_tooltip(entry.tooltip));
+                    label.connect("leave-event", () => this.set_applet_tooltip(statusText));
+                }
+                group.add(label);
+            }
             this.content.add(group);
-            this.panelEntries.push({ icon, entry });
+            this.panelIcons.push(icon);
         }
 
         this.updateIconSize();
@@ -367,8 +376,8 @@ class AiLimitsApplet extends Applet.Applet {
     updateIconSize() {
         const panelSize = this.getPanelIconSize(St.IconType.FULLCOLOR) || 18;
         const size = Math.max(12, Math.min(18, panelSize - 4));
-        for (const entry of this.panelEntries) {
-            entry.icon.set_icon_size(size);
+        for (const icon of this.panelIcons) {
+            icon.set_icon_size(size);
         }
     }
 
@@ -382,11 +391,12 @@ class AiLimitsApplet extends Applet.Applet {
 
     refresh() {
         if (this.removed) return;
-        const snapshotText = readSnapshotText();
+        const snapshotText = readText(CACHE_PATH);
         this.snapshotView = this.snapshotModel.buildSnapshotView(snapshotText);
-        const panelLabels = this.snapshotModel.buildPanelLabels(this.snapshotView);
+        const mode = this.snapshotModel.panelModeFromSettings(readText(SETTINGS_PATH));
+        const panelLabels = this.snapshotModel.buildPanelLabels(this.snapshotView, mode);
         const menuView = this.snapshotModel.buildMenuView(this.snapshotView);
-        this.renderPanel(panelLabels.entries);
+        this.renderPanel(panelLabels.groups, menuView.statusText);
         this.set_applet_tooltip(menuView.statusText);
         this.renderMenu(menuView);
         try { this.finishPendingRefresh(JSON.parse(snapshotText).refreshResult); } catch (error) { /* Invalid cache. */ }

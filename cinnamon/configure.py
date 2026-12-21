@@ -29,7 +29,12 @@ from account_config import (
     update_collection_settings,
 )
 from config_paths import resolve_config_path
-from project_updates import ProjectUpdater
+from project_updates import (
+    ProjectUpdater,
+    load_settings,
+    project_settings_path,
+    save_settings,
+)
 
 
 APP_NAME = "AI Limits Monitor for Linux"
@@ -113,8 +118,9 @@ class ConfigurationWindow(Gtk.Window):
         self.executable_lookup = executable_lookup
         self.restart_service = restart_service
         self.cache_path = CACHE_PATH if cache_path is None else Path(cache_path)
+        self.settings_path = project_settings_path()
         self.project_updater = (
-            ProjectUpdater(path, Path(__file__).resolve())
+            ProjectUpdater(path, Path(__file__).resolve(), settings_path=self.settings_path)
             if project_updater is None
             else project_updater
         )
@@ -171,6 +177,7 @@ class ConfigurationWindow(Gtk.Window):
         scroll.add(self.account_box)
         self._render_accounts()
 
+        self._render_panel_mode(outer)
         self._render_project_updates(outer)
 
         self.status = Gtk.Label(label=f"Arquivo: {path}")
@@ -189,6 +196,37 @@ class ConfigurationWindow(Gtk.Window):
         save_button.get_style_context().add_class("suggested-action")
         save_button.connect("clicked", self.on_save)
         actions.pack_end(save_button, False, False, 0)
+
+    def _render_panel_mode(self, parent):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        parent.pack_start(row, False, False, 0)
+        row.pack_start(Gtk.Label(label="Exibição no painel"), False, False, 0)
+        self.panel_mode = Gtk.ComboBoxText()
+        self.panel_mode.append("full", "Sessão e semana por conta")
+        self.panel_mode.append("max", "Limite mais crítico por conta")
+        self.panel_mode.append("summary", "Resumo por provedor")
+        row.pack_start(self.panel_mode, False, False, 0)
+        row.pack_start(Gtk.Label(label="Salvo automaticamente"), False, False, 0)
+        try:
+            mode = load_settings(self.settings_path).get("panelMode")
+        except (OSError, ValueError):
+            mode = None
+        self._saved_panel_mode = mode if mode in ("max", "summary") else "full"
+        self.panel_mode.set_active_id(self._saved_panel_mode)
+        self.panel_mode.connect("changed", self._on_panel_mode_changed)
+
+    def _on_panel_mode_changed(self, combo):
+        mode = combo.get_active_id()
+        if mode == self._saved_panel_mode:
+            return
+        try:
+            save_settings(self.settings_path, panelMode=mode)
+        except (OSError, ValueError) as error:
+            combo.set_active_id(self._saved_panel_mode)
+            self.status.set_text(f"Não foi possível salvar o modo do painel: {error}")
+            return
+        self._saved_panel_mode = mode
+        self.status.set_text("Modo do painel salvo. Abra o menu do painel para ver a mudança.")
 
     def _render_project_updates(self, parent):
         self.update_section = Gtk.Frame(label="Atualizações")
@@ -258,6 +296,7 @@ class ConfigurationWindow(Gtk.Window):
         available = not self._update_busy
         has_project = self.project_updater.project_path is not None
         self.choose_project_button.set_sensitive(available)
+        self.panel_mode.set_sensitive(available)
         self.check_updates_button.set_sensitive(available and has_project)
         can_apply = (
             self._update_check is not None and self._update_check.can_apply

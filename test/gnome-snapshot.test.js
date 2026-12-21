@@ -323,7 +323,9 @@ test("panelLabelsMarkStaleValuesAsOld", () => {
     }),
   ], new Date(NOW - 120_001).toISOString()), NOW);
 
-  assert.deepEqual(buildPanelLabels(stale), {
+  const { groups, ...labels } = buildPanelLabels(stale);
+  assert.deepEqual(groups, [{ provider: "claude", entries: labels.entries }]);
+  assert.deepEqual(labels, {
     claude: "Claude 60% (antigo)",
     codex: "Codex --% (antigo)",
     entries: [
@@ -376,11 +378,68 @@ test("panelEntriesShowUsableAccountsWithInitialsAndTheirConfiguredValues", () =>
   ]), NOW);
 
   assert.deepEqual(buildPanelLabels(view).entries, [
-    { provider: "claude", initials: "CP", text: "CP 60% · 35%" },
+    { provider: "claude", initials: "CP", text: "CP 60·35" },
     { provider: "claude", initials: "CTM", text: "CTM 80%" },
-    { provider: "claude", initials: "CE", text: "CE --% (erro)" },
-    { provider: "codex", initials: "CP", text: "CP 96% · 55%" },
+    { provider: "claude", initials: "CE", text: "CE --% (erro)", tooltip: "Claude erro · Não foi possível consultar esta conta." },
+    { provider: "codex", initials: "CP", text: "CP 96·55" },
   ]);
+});
+
+test("panelModesCompareUsageBeforeFormattingAndPreservePerAccountErrors", () => {
+  const session = (usedPercent) => window({ id: "s", kind: "session", label: "Sessão", usedPercent });
+  const weekly = (usedPercent) => window({ id: "w", kind: "weekly", label: "Semanal", usedPercent });
+  const view = buildSnapshotView(snapshotText([
+    account({ id: "a", windows: [weekly(98), session(20)] }),
+    account({ id: "b", displayMode: "used", windows: [weekly(30), session(80)] }),
+    { ...account({ id: "c", status: "error", windows: [session(100)] }), error: "Falha C" },
+  ]), NOW);
+  const texts = (mode) => buildPanelLabels(view, mode).entries.map(entry => entry.text);
+  assert.deepEqual(texts(), ["A 80·2", "B 80·30", "C --% (erro)"]);
+  assert.deepEqual(texts("full"), texts());
+  assert.deepEqual(texts("invalid"), texts());
+  assert.deepEqual(texts("max"), ["A 2%", "B 80%", "C --% (erro)"]);
+  assert.deepEqual(texts("summary"), ["2% restante ×3 !"]);
+  assert.match(buildPanelLabels(view, "summary").entries[0].tooltip, /c .*Falha C/);
+  view.accounts[1].windows = [session(100)];
+  assert.deepEqual(texts("summary"), ["100% usado ×3 !"]);
+});
+
+test("compactModesConsiderEveryReportedWindowAndIgnoreEmptyProviders", () => {
+  const view = buildSnapshotView(snapshotText([
+    account({ id: "a", displayMode: "used", windows: [
+      window({ id: "s", kind: "session", label: "Sessão", usedPercent: 60 }),
+      window({ id: "w", kind: "weekly", label: "Semanal", usedPercent: 50 }),
+      window({ id: "m", kind: "monthly", label: "Mensal", usedPercent: 95 }),
+    ] }),
+    account({ id: "empty", provider: "codex" }),
+  ]), NOW);
+  for (const [mode, expected] of [["full", "A 60·50"], ["max", "A 95%"], ["summary", "95% ×1"]]) {
+    const { groups } = buildPanelLabels(view, mode);
+    assert.deepEqual(groups.map(group => group.provider), ["claude"]);
+    assert.deepEqual(groups[0].entries.map(entry => entry.text), [expected]);
+  }
+});
+
+test("panelModesKeepRetainedValuesAndWarningsEvenInTheSummary", () => {
+  const observedAt = new Date(NOW - 180_000).toISOString();
+  const view = buildSnapshotView(snapshotText([
+    { ...account({ id: "a", status: "error", windows: [
+      { ...window({ id: "s", kind: "session", label: "Sessão", usedPercent: 90 }), observedAt },
+    ] }), stale: true, error: "Falha A" },
+    { ...account({ id: "b", status: "error" }), error: "Falha B" },
+  ]), NOW);
+  for (const mode of ["full", "max"]) {
+    const [first, second] = buildPanelLabels(view, mode).entries;
+    assert.equal(first.text, "A 10% ~ ! (antigo)");
+    assert.match(first.tooltip, /Falha A/);
+    assert.equal(second.text, "B --% (erro)");
+  }
+  const summary = buildPanelLabels(view, "summary").entries[0];
+  assert.equal(summary.text, "10% ×2 ~ ! (antigo)");
+  assert.match(summary.tooltip, /Falha A\n.*Falha B/);
+  view.accounts.shift();
+  view.timestampInFuture = true;
+  assert.equal(buildPanelLabels(view, "summary").entries[0].text, "--% (erro) ×1 (horário incerto)");
 });
 
 test("panelEntriesOmitUnconfiguredProvidersAndMarkStaleValues", () => {

@@ -1,4 +1,4 @@
-"""Project clone discovery and private updater preferences."""
+"""Project clone discovery, updates and private user preferences."""
 
 import hashlib
 import json
@@ -121,35 +121,46 @@ def default_project_path(accounts_path: Path) -> Path | None:
         return None
 
 
-def load_project_path(settings_path: Path) -> Path | None:
-    """Load a custom project path, returning None if no preference exists."""
+def load_settings(settings_path: Path) -> dict:
+    """Read shared GTK and panel preferences without replacing invalid files."""
     path = Path(settings_path).expanduser()
     try:
         settings = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return None
+        return {}
     except json.JSONDecodeError as error:
-        raise ValueError(f"Preferência de atualização inválida: {path}") from error
+        raise ValueError(f"Preferências inválidas: {path}") from error
 
     if not isinstance(settings, dict):
-        raise ValueError(f"Preferência de atualização inválida: {path}")
-    configured_path = settings.get("projectPath")
+        raise ValueError(f"Preferências inválidas: {path}")
+    return settings
+
+
+def load_project_path(settings_path: Path) -> Path | None:
+    """Load a custom project path, returning None if no preference exists."""
+    configured_path = load_settings(settings_path).get("projectPath")
     if not isinstance(configured_path, str) or not configured_path.strip():
         return None
     return Path(configured_path).expanduser()
 
 
 def save_project_path(settings_path: Path, project_path: Path) -> None:
-    """Atomically store the project path with owner-only file permissions."""
-    path = Path(settings_path).expanduser()
     selected_project = Path(project_path).expanduser().resolve()
+    save_settings(settings_path, projectPath=str(selected_project))
+
+
+def save_settings(settings_path: Path, **changes) -> None:
+    """Merge preferences atomically with owner-only file permissions."""
+    path = Path(settings_path).expanduser()
+    settings = load_settings(path)
+    settings.update(changes)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     descriptor, temporary_path = tempfile.mkstemp(
         prefix=".settings.", suffix=".tmp", dir=path.parent
     )
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            json.dump({"projectPath": str(selected_project)}, stream, indent=2)
+            json.dump(settings, stream, indent=2)
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())

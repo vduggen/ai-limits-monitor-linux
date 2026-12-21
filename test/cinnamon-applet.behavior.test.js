@@ -43,6 +43,7 @@ function makeHarness(initialSnapshot, { width = 1200, height = 760, scale = 1, d
     },
   };
   const cacheDirectory = "/tmp/opencode-cinnamon-test/ai-limits-widget";
+  let settings = null;
   let snapshot = initialSnapshot;
   let forcedOAuthRequest = null;
   let panelIconSize = 24;
@@ -203,6 +204,7 @@ function makeHarness(initialSnapshot, { width = 1200, height = 760, scale = 1, d
     PRIORITY_DEFAULT: 0,
     SOURCE_REMOVE: false,
     SOURCE_CONTINUE: true,
+    get_user_config_dir: () => "/config",
     get_user_cache_dir: () => "/tmp/opencode-cinnamon-test",
     uuid_string_random: () => "77b91a3e-c426-4c24-99c6-876bf5162d8f",
     Bytes: class { constructor(value) { this.value = value; } },
@@ -216,11 +218,13 @@ function makeHarness(initialSnapshot, { width = 1200, height = 760, scale = 1, d
       sources.delete(id);
       return true;
     },
-    file_get_contents: (filePath) => filePath.endsWith(".force-oauth")
-      ? [forcedOAuthRequest !== null, forcedOAuthRequest === null ? null : new TextEncoder().encode(forcedOAuthRequest)]
-      : snapshot === null
-        ? [false, null]
-        : [true, new TextEncoder().encode(JSON.stringify(snapshot))],
+    file_get_contents: (filePath) => {
+      if (filePath === "/config/ai-limits-monitor-linux/settings.json")
+        return settings === null ? [false, null] : [true, new TextEncoder().encode(settings)];
+      if (filePath.endsWith(".force-oauth"))
+        return [forcedOAuthRequest !== null, forcedOAuthRequest === null ? null : new TextEncoder().encode(forcedOAuthRequest)];
+      return snapshot === null ? [false, null] : [true, new TextEncoder().encode(JSON.stringify(snapshot))];
+    },
     unlink: (filePath) => {
       assert.ok(filePath.endsWith(".force-oauth"));
       forcedOAuthRequest = null;
@@ -414,6 +418,7 @@ function makeHarness(initialSnapshot, { width = 1200, height = 760, scale = 1, d
     schedule,
     setAppletSetting(applet, key, value) { applet.settings.set(key, value); },
     setPanelIconSize(value) { panelIconSize = value; },
+    setSettings(text) { settings = text; },
     setSnapshot(value) { snapshot = value; },
     setRefreshResult(value) { refreshResult = value; },
     get forcedOAuthRequest() { return forcedOAuthRequest; },
@@ -534,7 +539,7 @@ test("Cinnamon panel and menu show provider errors and use the GNOME refresh act
   const applet = createApplet(harness);
   const initialTooltips = [...applet.headerTooltips];
 
-  assert.deepEqual(applet.panelEntries.map(({ entry }) => entry.text), [
+  assert.deepEqual(applet.content.children.map(group => group.children[1].properties.text), [
     "CP 60%",
     "CT --% (erro)",
   ]);
@@ -576,6 +581,38 @@ test("Cinnamon panel and menu show provider errors and use the GNOME refresh act
 
   applet.on_applet_removed_from_panel();
   assert.ok(currentTooltips.every((tooltip) => tooltip.destroyed));
+});
+
+test("Cinnamon groups labels, keeps error tooltips and changes only the panel on refresh", () => {
+  const snapshot = makeSnapshot();
+  snapshot.accounts[1].provider = "claude";
+  snapshot.accounts[0].windows.push({
+    id: "w", kind: "weekly", label: "Semanal", usedPercent: 75, remainingPercent: 25,
+  });
+  const harness = makeHarness(snapshot);
+  const applet = createApplet(harness);
+  const cards = applet.accountCards;
+  for (const [mode, expected] of [
+    ["full", ["CP 60·25", "CT --% (erro)"]],
+    ["max", ["CP 25%", "CT --% (erro)"]],
+    ["summary", ["25% restante ×2 !"]],
+    ["invalid", ["CP 60·25", "CT --% (erro)"]],
+  ]) {
+    harness.setSettings(JSON.stringify({ panelMode: mode }));
+    applet.refresh();
+    assert.equal(applet.content.children.length, 1);
+    const [icon, ...labels] = applet.content.children[0].children;
+    assert.equal(icon.properties.style_class, "system-status-icon");
+    assert.deepEqual(labels.map(label => label.properties.text), expected);
+    const status = applet.tooltip;
+    labels.at(-1).emit("enter-event");
+    assert.match(applet.tooltip, /Codex trabalho .*Rate limit/);
+    labels.at(-1).emit("leave-event");
+    assert.equal(applet.tooltip, status);
+    assert.equal(applet.accountCards, cards);
+    assert.equal(cards.length, 2);
+  }
+  applet.on_applet_removed_from_panel();
 });
 
 test("Cinnamon panel uses GNOME spacing, icon size, and centered normal-weight labels", () => {

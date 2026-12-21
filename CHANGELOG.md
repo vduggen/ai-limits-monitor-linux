@@ -20,6 +20,11 @@ Mudanças notáveis do projeto, registradas por componente. Consulte
 
 ### GNOME e interfaces compartilhadas
 
+- O painel agrupa contas por provedor e compacta os percentuais de sessão e
+  semana (GNOME 16). O editor GTK permite exibir também o limite mais crítico
+  por conta ou um resumo por provedor. A preferência é compartilhada com o
+  Cinnamon e preserva os cartões do popup.
+
 - O indicador GNOME passa para o lado esquerdo do painel, onde há mais espaço
   para as várias contas (versão 15).
 - O popup GNOME passa a seguir o layout e as ações do applet Cinnamon: cabeçalho
@@ -58,6 +63,10 @@ Mudanças notáveis do projeto, registradas por componente. Consulte
   ficaram pendentes em uma tentativa anterior.
 
 ### Cinnamon
+
+- O applet 0.7.0 usa um ícone por provedor e os três modos do painel do GNOME.
+  A engrenagem abre o seletor no editor GTK. Os rótulos com erro mostram
+  detalhes por conta ao passar o mouse.
 
 - O configurador GTK verifica atualizações do clone e, após confirmação, aplica
   fast-forward seguro, compila e sincroniza somente o applet Cinnamon que o abriu.
