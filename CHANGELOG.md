@@ -5,6 +5,8 @@ Mudanças notáveis do projeto, registradas por componente. Consulte
 
 ## Unreleased
 
+- O painel do GNOME 18 e do Cinnamon 0.8.1 amplia o espaço entre provedores e usa iniciais em negrito e divisores entre contas nos modos Completo e Limite mais crítico. O modo Completo espaça os valores e usa um único sinal de porcentagem por conta. O ponto entre valores e os sinais de porcentagem ficam mais discretos.
+
 ### Serviço e interfaces compartilhadas
 
 - Permite somente o script de build da versão bloqueada `esbuild@0.28.2` durante

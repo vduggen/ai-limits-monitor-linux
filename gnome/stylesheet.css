@@ -1,3 +1,6 @@
+.ai-limits-provider { spacing: 6px; padding: 2px 0; font-weight: normal; }
+.ai-limits-account-separator { width: 1px; height: 18px; background-color: rgba(255, 255, 255, 0.22); }
+
 /* Native St CSS mirroring the Cinnamon applet popup (cinnamon/applet.js).
    Text colors are explicit, as in Cinnamon: inherited theme colors and opacity
    made secondary text look faded on the Shell's dark popup. */

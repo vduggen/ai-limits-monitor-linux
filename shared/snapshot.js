@@ -684,8 +684,7 @@ var AiLimitsSnapshot = (function () {
         if (item.critical && mode !== "max") {
             // Retained observations can be displayed even while the provider reports an error.
             var indicators = providerIndicators([Object.assign({}, account, { status: "ok" })], account.provider);
-            value = indicators.map(function (indicator) { return indicator.value; }).join("·");
-            if (indicators.length === 1) value += "%";
+            value = indicators.map(function (indicator) { return indicator.value; }).join("\u2009·\u2009") + "%";
         }
         var entry = {
             provider: account.provider,

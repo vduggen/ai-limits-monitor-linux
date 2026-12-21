@@ -51,6 +51,7 @@ function makeHarness(initialSnapshot, { width = 1200, height = 760, scale = 1, d
   class Widget {
     constructor(properties = {}) {
       this.properties = properties;
+      this.clutter_text = { set_markup: (markup) => { this.markup = markup; } };
       this.children = [];
       this.reactive = properties.reactive;
     }
@@ -201,6 +202,10 @@ function makeHarness(initialSnapshot, { width = 1200, height = 760, scale = 1, d
     return id;
   };
   const GLib = {
+    markup_escape_text: (value, length) => {
+      assert.equal(length, -1);
+      return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+    },
     PRIORITY_DEFAULT: 0,
     SOURCE_REMOVE: false,
     SOURCE_CONTINUE: true,
@@ -593,15 +598,27 @@ test("Cinnamon groups labels, keeps error tooltips and changes only the panel on
   const applet = createApplet(harness);
   const cards = applet.accountCards;
   for (const [mode, expected] of [
-    ["full", ["CP 60·25", "CT --% (erro)"]],
+    ["full", ["CP 60\u2009·\u200925%", "CT --% (erro)"]],
     ["max", ["CP 25%", "CT --% (erro)"]],
     ["summary", ["25% restante ×2 !"]],
-    ["invalid", ["CP 60·25", "CT --% (erro)"]],
+    ["invalid", ["CP 60\u2009·\u200925%", "CT --% (erro)"]],
   ]) {
     harness.setSettings(JSON.stringify({ panelMode: mode }));
     applet.refresh();
     assert.equal(applet.content.children.length, 1);
-    const [icon, ...labels] = applet.content.children[0].children;
+    const [icon, ...accountWidgets] = applet.content.children[0].children;
+    const labels = accountWidgets.filter(widget => widget.properties.style_class !== "ai-limits-account-separator");
+    assert.equal(accountWidgets.length - labels.length, expected.length - 1);
+    const percent = '<span alpha="45%">%</span>';
+    if (expected.length === 1) {
+      assert.equal(labels[0].markup, expected[0].replace("%", percent));
+    } else {
+      const [initials, ...value] = expected[0].split(" ");
+      const valueMarkup = value.join(" ").replace(/[·%]/g, character => `<span alpha="45%">${character}</span>`);
+      assert.equal(labels[0].markup, `<b>${initials}</b> ${valueMarkup}`);
+      const [errorInitials, ...error] = expected[1].split(" ");
+      assert.equal(labels[1].markup, `<b>${errorInitials}</b> ${error.join(" ")}`);
+    }
     assert.equal(icon.properties.style_class, "system-status-icon");
     assert.deepEqual(labels.map(label => label.properties.text), expected);
     const status = applet.tooltip;
@@ -615,15 +632,43 @@ test("Cinnamon groups labels, keeps error tooltips and changes only the panel on
   applet.on_applet_removed_from_panel();
 });
 
-test("Cinnamon panel uses GNOME spacing, icon size, and centered normal-weight labels", () => {
+test("Cinnamon separates adjacent accounts and escapes panel markup", () => {
+  const applet = createApplet(makeHarness(makeSnapshot()));
+  const groups = [
+    { provider: "claude", entries: [{ initials: "CP", text: "Uso < 10%" }] },
+    { provider: "codex", entries: [
+      { initials: "&<", text: "&< 30% & <40%" },
+      { initials: "CB", text: "CB 50%" },
+      { initials: "CC", text: "CC 70% ~ ! (antigo)" },
+    ] },
+  ];
+  applet.renderPanel(groups, "");
+
+  const [claude, codex] = applet.content.children;
+  const [, plainLabel] = claude.children;
+  assert.equal(claude.children.length, 2);
+  assert.equal(plainLabel.properties.text, "Uso < 10%");
+  assert.equal(plainLabel.markup, undefined);
+  const [, first, separator, second, anotherSeparator, third] = codex.children;
+  assert.equal(codex.children.length, 6);
+  assert.equal(separator.properties.style_class, "ai-limits-account-separator");
+  assert.equal(anotherSeparator.properties.style_class, "ai-limits-account-separator");
+  assert.deepEqual(separator.layoutOptions, { y_align: "middle", y_fill: false });
+  assert.equal(first.markup, '<b>&amp;&lt;</b> 30<span alpha="45%">%</span> &amp; &lt;40%');
+  assert.equal(second.markup, '<b>CB</b> 50<span alpha="45%">%</span>');
+  assert.equal(third.markup, '<b>CC</b> 70<span alpha="45%">%</span> ~ ! (antigo)');
+  applet.on_applet_removed_from_panel();
+});
+
+test("Cinnamon panel uses GNOME spacing, icon size, and centered labels", () => {
   const harness = makeHarness(makeSnapshot());
   const applet = createApplet(harness);
 
-  assert.equal(applet.content.style, "spacing: 6px;");
+  assert.equal(applet.content.style, "spacing: 16px;");
   assert.equal(applet.content.children.length, 2);
   const [group] = applet.content.children;
   const [icon, label] = group.children;
-  assert.equal(group.style, "spacing: 4px; padding-top: 2px; padding-bottom: 2px;");
+  assert.equal(group.style, "spacing: 6px; padding-top: 2px; padding-bottom: 2px; font-weight: normal;");
   assert.equal(icon.properties.icon_size, 18);
   assert.equal(icon.iconSize, 18);
   assert.equal(icon.properties.style_class, "system-status-icon");

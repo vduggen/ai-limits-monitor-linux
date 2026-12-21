@@ -190,6 +190,19 @@ function makeLabel(text, style, properties = {}) {
     return label;
 }
 
+function applyPanelLabelMarkup(label, { text, initials }) {
+    const hasInitials = initials && text.startsWith(initials + " ");
+    const valueText = hasInitials ? text.slice(initials.length) : text;
+    const valuePattern = /^\s*\d[\d.e-]*(?:\u2009·\u2009\d[\d.e-]*)*%(?=\s|$)/;
+    if (!hasInitials && !valuePattern.test(valueText))
+        return;
+
+    const valueMarkup = GLib.markup_escape_text(valueText, -1).replace(valuePattern, value =>
+        value.replace(/[·%]/g, character => `<span alpha="45%">${character}</span>`));
+    const prefix = hasInitials ? `<b>${GLib.markup_escape_text(initials, -1)}</b>` : "";
+    label.clutter_text.set_markup(prefix + valueMarkup);
+}
+
 function makeQuotaTooltip(actor, text) {
     const tooltip = new Tooltips.Tooltip(actor, text);
     // Cinnamon's default tooltip theme can be centered and heavily rounded.
@@ -276,8 +289,7 @@ class AiLimitsApplet extends Applet.Applet {
             reactive: false,
             vertical: false,
         });
-        // GNOME's panel-status-menu-box uses 6px spacing between entries.
-        this.content.set_style("spacing: 6px;");
+        this.content.set_style("spacing: 16px;");
         this.actor.add(this.content);
         this.providers = {};
         this.panelIcons = [];
@@ -341,7 +353,7 @@ class AiLimitsApplet extends Applet.Applet {
                 reactive: false,
                 vertical: false,
             });
-            group.set_style("spacing: 4px; padding-top: 2px; padding-bottom: 2px;");
+            group.set_style("spacing: 6px; padding-top: 2px; padding-bottom: 2px; font-weight: normal;");
 
             const icon = new St.Icon({
                 gicon: new Gio.FileIcon({
@@ -353,12 +365,20 @@ class AiLimitsApplet extends Applet.Applet {
                 y_align: St.Align.MIDDLE,
             });
             group.add(icon);
-            for (const entry of entries) {
+            for (const [index, entry] of entries.entries()) {
+                if (index > 0) {
+                    group.add(new St.Widget({
+                        style_class: "ai-limits-account-separator",
+                        style: "width: 1px; height: 18px; background-color: rgba(255, 255, 255, 0.22);",
+                    }), { y_align: St.Align.MIDDLE, y_fill: false });
+                }
+
                 const label = new St.Label({
                     text: entry.text,
                     reactive: Boolean(entry.tooltip),
                     y_align: St.Align.MIDDLE,
                 });
+                applyPanelLabelMarkup(label, entry);
                 if (entry.tooltip) {
                     // Reuse the applet tooltip so two tooltips never overlap.
                     label.connect("enter-event", () => this.set_applet_tooltip(entry.tooltip));

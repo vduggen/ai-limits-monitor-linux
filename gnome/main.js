@@ -27,6 +27,19 @@ const CACHE_DEBOUNCE_MS = 150;
 const MONITOR_RETRY_SECONDS = 5;
 const REFRESH_TIMEOUT_SECONDS = 60;
 
+function applyPanelLabelMarkup(label, { text, initials }) {
+    const hasInitials = initials && text.startsWith(initials + ' ');
+    const valueText = hasInitials ? text.slice(initials.length) : text;
+    const valuePattern = /^\s*\d[\d.e-]*(?:\u2009·\u2009\d[\d.e-]*)*%(?=\s|$)/;
+    if (!hasInitials && !valuePattern.test(valueText))
+        return;
+
+    const valueMarkup = GLib.markup_escape_text(valueText, -1).replace(valuePattern, value =>
+        value.replace(/[·%]/g, character => `<span alpha="45%">${character}</span>`));
+    const prefix = hasInitials ? `<b>${GLib.markup_escape_text(initials, -1)}</b>` : '';
+    label.clutter_text.set_markup(prefix + valueMarkup);
+}
+
 // Runtime of the extension. extension.js is only a loader: it imports this
 // module from versions/<id>/ so a new version loads without restarting the
 // Shell. `dir` is that version directory; `rootDir` holds the GTK editor.
@@ -64,6 +77,7 @@ export class AiLimitsMonitor {
         });
         const panelBox = new St.BoxLayout({
             style_class: 'panel-status-menu-box',
+            style: 'spacing: 16px;',
         });
 
         this._panelBox = panelBox;
@@ -351,7 +365,6 @@ export class AiLimitsMonitor {
                 style_class: 'ai-limits-provider',
                 vertical: false,
             });
-            group.set_style('spacing: 4px; padding-top: 2px; padding-bottom: 2px;');
 
             const icon = new St.Icon({
                 gicon: new Gio.FileIcon({
@@ -362,11 +375,19 @@ export class AiLimitsMonitor {
                 y_align: Clutter.ActorAlign.CENTER,
             });
             group.add_child(icon);
-            for (const entry of entries) {
+            for (const [index, entry] of entries.entries()) {
+                if (index > 0) {
+                    group.add_child(new St.Widget({
+                        style_class: 'ai-limits-account-separator',
+                        y_align: Clutter.ActorAlign.CENTER,
+                    }));
+                }
+
                 const label = new St.Label({
                     text: entry.text,
                     y_align: Clutter.ActorAlign.CENTER,
                 });
+                applyPanelLabelMarkup(label, entry);
                 group.add_child(label);
                 attachTooltip(label, entry.tooltip ?? entry.text);
             }

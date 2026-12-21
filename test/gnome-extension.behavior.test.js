@@ -97,6 +97,7 @@ function makeHarness(snapshotApi) {
   class Widget {
     constructor(properties = {}) {
       this.properties = properties;
+      this.clutter_text = { set_markup: (markup) => { this.markup = markup; } };
       this.children = [];
     }
 
@@ -115,7 +116,7 @@ function makeHarness(snapshotApi) {
     }
   }
 
-  const St = { BoxLayout: Widget, Icon: Widget, Label: Widget, Side: { LEFT: 3 } };
+  const St = { BoxLayout: Widget, Widget, Icon: Widget, Label: Widget, Side: { LEFT: 3 } };
   const Clutter = { ActorAlign: { CENTER: "center" } };
 
   const schedule = (duration, callback) => {
@@ -124,6 +125,10 @@ function makeHarness(snapshotApi) {
     return id;
   };
   const GLib = {
+    markup_escape_text: (value, length) => {
+      assert.equal(length, -1);
+      return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+    },
     PRIORITY_DEFAULT: 0,
     SOURCE_REMOVE: false,
     SOURCE_CONTINUE: true,
@@ -317,6 +322,33 @@ test("manualRefreshSubmitsOnceAndOnlyCorrelatedResultCompletesWithoutRestart", (
   assert.match(harness.notifications[0].body, /bloqueadas: 1/);
 });
 
+test("GNOME separates adjacent accounts and escapes panel markup", () => {
+  const extension = makeEnabledExtension(makeHarness());
+  const groups = [
+    { provider: "claude", entries: [{ initials: "CP", text: "Uso < 10%" }] },
+    { provider: "codex", entries: [
+      { initials: "&<", text: "&< 30% & <40%" },
+      { initials: "CB", text: "CB 50%" },
+      { initials: "CC", text: "CC 70% ~ ! (antigo)" },
+    ] },
+  ];
+  extension._renderPanel(groups);
+
+  const [claude, codex] = extension._panelEntries;
+  const [, plainLabel] = claude.children;
+  assert.equal(claude.children.length, 2);
+  assert.equal(plainLabel.properties.text, "Uso < 10%");
+  assert.equal(plainLabel.markup, undefined);
+  const [, first, separator, second, anotherSeparator, third] = codex.children;
+  assert.equal(codex.children.length, 6);
+  assert.equal(separator.properties.style_class, "ai-limits-account-separator");
+  assert.equal(anotherSeparator.properties.style_class, "ai-limits-account-separator");
+  assert.equal(separator.properties.y_align, "center");
+  assert.equal(first.markup, '<b>&amp;&lt;</b> 30<span alpha="45%">%</span> &amp; &lt;40%');
+  assert.equal(second.markup, '<b>CB</b> 50<span alpha="45%">%</span>');
+  assert.equal(third.markup, '<b>CC</b> 70<span alpha="45%">%</span> ~ ! (antigo)');
+});
+
 test("panelRendererAlignsAccountWidgetsUsingClutter", () => {
   const harness = makeHarness();
   const extension = makeEnabledExtension(harness);
@@ -341,15 +373,27 @@ test("GNOME uses one icon per provider and rereads the shared panel preference",
     { provider: "codex", id: "b", label: "B", status: "error", error: "Falha B", windows: [] },
   ] });
   for (const [settings, expected] of [
-    [null, ["A 30·10", "B --% (erro)"]],
+    [null, ["A 30\u2009·\u200910%", "B --% (erro)"]],
     ['{"panelMode":"max"}', ["A 10%", "B --% (erro)"]],
     ['{"panelMode":"summary"}', ["10% ×2 !"]],
-    ["{", ["A 30·10", "B --% (erro)"]],
+    ["{", ["A 30\u2009·\u200910%", "B --% (erro)"]],
   ]) {
     harness.setSettings(settings);
     extension._refresh();
     assert.equal(extension._panelEntries.length, 1);
-    const [icon, ...labels] = extension._panelEntries[0].children;
+    const [icon, ...accountWidgets] = extension._panelEntries[0].children;
+    const labels = accountWidgets.filter(widget => widget.properties.style_class !== "ai-limits-account-separator");
+    assert.equal(accountWidgets.length - labels.length, expected.length - 1);
+    const percent = '<span alpha="45%">%</span>';
+    if (expected.length === 1) {
+      assert.equal(labels[0].markup, expected[0].replace("%", percent));
+    } else {
+      const [initials, ...value] = expected[0].split(" ");
+      const valueMarkup = value.join(" ").replace(/[·%]/g, character => `<span alpha="45%">${character}</span>`);
+      assert.equal(labels[0].markup, `<b>${initials}</b> ${valueMarkup}`);
+      const [errorInitials, ...error] = expected[1].split(" ");
+      assert.equal(labels[1].markup, `<b>${errorInitials}</b> ${error.join(" ")}`);
+    }
     assert.equal(icon.properties.gicon.file.name, "codex.svg");
     assert.deepEqual(labels.map(label => label.properties.text), expected);
     assert.match(labels.at(-1).tooltipText, /Falha B/);

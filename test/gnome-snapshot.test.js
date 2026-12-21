@@ -378,10 +378,10 @@ test("panelEntriesShowUsableAccountsWithInitialsAndTheirConfiguredValues", () =>
   ]), NOW);
 
   assert.deepEqual(buildPanelLabels(view).entries, [
-    { provider: "claude", initials: "CP", text: "CP 60·35" },
+    { provider: "claude", initials: "CP", text: "CP 60\u2009·\u200935%" },
     { provider: "claude", initials: "CTM", text: "CTM 80%" },
     { provider: "claude", initials: "CE", text: "CE --% (erro)", tooltip: "Claude erro · Não foi possível consultar esta conta." },
-    { provider: "codex", initials: "CP", text: "CP 96·55" },
+    { provider: "codex", initials: "CP", text: "CP 96\u2009·\u200955%" },
   ]);
 });
 
@@ -394,7 +394,7 @@ test("panelModesCompareUsageBeforeFormattingAndPreservePerAccountErrors", () => 
     { ...account({ id: "c", status: "error", windows: [session(100)] }), error: "Falha C" },
   ]), NOW);
   const texts = (mode) => buildPanelLabels(view, mode).entries.map(entry => entry.text);
-  assert.deepEqual(texts(), ["A 80·2", "B 80·30", "C --% (erro)"]);
+  assert.deepEqual(texts(), ["A 80\u2009·\u20092%", "B 80\u2009·\u200930%", "C --% (erro)"]);
   assert.deepEqual(texts("full"), texts());
   assert.deepEqual(texts("invalid"), texts());
   assert.deepEqual(texts("max"), ["A 2%", "B 80%", "C --% (erro)"]);
@@ -413,7 +413,7 @@ test("compactModesConsiderEveryReportedWindowAndIgnoreEmptyProviders", () => {
     ] }),
     account({ id: "empty", provider: "codex" }),
   ]), NOW);
-  for (const [mode, expected] of [["full", "A 60·50"], ["max", "A 95%"], ["summary", "95% ×1"]]) {
+  for (const [mode, expected] of [["full", "A 60\u2009·\u200950%"], ["max", "A 95%"], ["summary", "95% ×1"]]) {
     const { groups } = buildPanelLabels(view, mode);
     assert.deepEqual(groups.map(group => group.provider), ["claude"]);
     assert.deepEqual(groups[0].entries.map(entry => entry.text), [expected]);
