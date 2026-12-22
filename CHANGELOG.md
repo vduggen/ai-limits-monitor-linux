@@ -5,6 +5,10 @@ Mudanças notáveis do projeto, registradas por componente. Consulte
 
 ## Unreleased
 
+- O atualizador do GNOME 21 e do Cinnamon 0.9.2 usa o Node.js do serviço do
+  monitor ao instalar e compilar, inclusive quando ele vem do nvm e não está no
+  PATH do ambiente gráfico. Sem Node.js, a atualização para antes de alterar o clone.
+
 - O painel do GNOME 20 e do Cinnamon 0.9.1 usa 14 px entre provedores e
   4 px do ícone à primeira conta. Os ícones têm espaçamento próprio e os
   divisores entre contas ganham contraste e 5 px de espaço de cada lado.

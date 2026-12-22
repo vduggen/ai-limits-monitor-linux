@@ -543,6 +543,39 @@ def resolve_pnpm_executable(
     return None
 
 
+def resolve_node_directory(
+    executable_lookup: Callable[[str], str | None] = shutil.which,
+    *,
+    command_runner: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+) -> str | None:
+    """Find the directory of the Node.js that runs the service, or the one on PATH.
+
+    Version managers such as nvm only extend PATH in interactive shells, so an
+    editor opened from the desktop cannot rely on PATH. The service unit names
+    the Node.js that will execute the build.
+    """
+    try:
+        result = command_runner(
+            ["systemctl", "--user", "show", "ai-limits-widget.service",
+             "--property=ExecStart", "--value"],
+            check=False, capture_output=True, text=True, timeout=10,
+        )
+        match = re.search(r"\bpath=(.+?) ;", result.stdout or "")
+    except (OSError, subprocess.SubprocessError):
+        match = None
+    if match is not None:
+        service_node = Path(match.group(1))
+        if (
+            service_node.name == "node"
+            and service_node.is_file()
+            and os.access(service_node, os.X_OK)
+        ):
+            return str(service_node.parent)
+
+    executable = executable_lookup("node")
+    return None if executable is None else str(Path(executable).parent)
+
+
 class ProjectUpdater:
     """Resolve the configured checkout and inspect its Git upstream."""
 
@@ -742,6 +775,16 @@ class ProjectUpdater:
         """Fast-forward, build, sync the active frontend, and restart the service."""
         self._require_executable("git")
         pnpm_executable = self._require_executable("pnpm")
+        node_directory = resolve_node_directory(
+            self.executable_lookup, command_runner=self.command_runner
+        )
+        if node_directory is None:
+            raise ProjectUpdateError(
+                "preflight",
+                "O Node.js não foi encontrado no serviço do monitor nem no PATH. "
+                "Nada foi alterado.",
+                False,
+            )
         if not confirmed_update.can_apply:
             raise ProjectUpdateError(
                 "preflight",
@@ -779,6 +822,7 @@ class ProjectUpdater:
         self._run_pnpm(
             pnpm_executable,
             ["install", "--frozen-lockfile"],
+            node_directory=node_directory,
             stage="install",
             timeout=600,
             checkout_updated=True,
@@ -786,6 +830,7 @@ class ProjectUpdater:
         self._run_pnpm(
             pnpm_executable,
             ["rebuild", "--pending"],
+            node_directory=node_directory,
             stage="install",
             timeout=600,
             checkout_updated=True,
@@ -793,6 +838,7 @@ class ProjectUpdater:
         self._run_pnpm(
             pnpm_executable,
             ["build"],
+            node_directory=node_directory,
             stage="build",
             timeout=180,
             checkout_updated=True,
@@ -855,16 +901,22 @@ class ProjectUpdater:
         executable: str,
         arguments: list[str],
         *,
+        node_directory: str,
         stage: str,
         timeout: int,
         checkout_updated: bool,
     ) -> None:
         if self._project_path is None:
             raise ProjectUpdateError(stage, "Nenhum clone válido foi selecionado.", checkout_updated)
+        # pnpm and the package scripts look up `node` on PATH.
+        search_path = os.pathsep.join(
+            filter(None, (node_directory, self.environment.get("PATH", os.defpath)))
+        )
         try:
             result = self.command_runner(
                 [executable, *arguments],
                 cwd=self._project_path,
+                env={**self.environment, "PATH": search_path},
                 check=False,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,

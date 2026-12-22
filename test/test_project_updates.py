@@ -738,12 +738,22 @@ class ProjectUpdateApplyTests(TemporaryProjectGitRepository):
 
     @staticmethod
     def available_executables(name):
-        return f"/usr/bin/{name}" if name in {"git", "pnpm"} else None
+        return f"/usr/bin/{name}" if name in {"git", "pnpm", "node"} else None
 
-    def command_runner(self, events, *, failed_build=False, target=None):
+    def command_runner(
+        self, events, *, failed_build=False, target=None, service_node=None, pnpm_paths=None
+    ):
         def run(command, **options):
+            if command[0] == "systemctl":
+                exec_start = (
+                    "" if service_node is None
+                    else f"{{ path={service_node} ; argv[]={service_node} index.js watch ; }}\n"
+                )
+                return subprocess.CompletedProcess(command, 0, exec_start, "")
             if Path(command[0]).name == "pnpm":
                 operation = " ".join(command[1:])
+                if pnpm_paths is not None:
+                    pnpm_paths.append(options["env"]["PATH"])
                 events.append(operation)
                 if operation == "build" and target is not None:
                     self.assertFalse((target / "applet.js").exists())
@@ -776,7 +786,7 @@ class ProjectUpdateApplyTests(TemporaryProjectGitRepository):
         updater = self.updater(
             editor_path=editor_path,
             command_runner=self.command_runner(events, target=target),
-            executable_lookup=lambda name: "/usr/bin/git" if name == "git" else None,
+            executable_lookup=lambda name: f"/usr/bin/{name}" if name in {"git", "node"} else None,
             service_restart=restart_service,
             home=self.root,
             environment={},
@@ -893,6 +903,43 @@ class ProjectUpdateApplyTests(TemporaryProjectGitRepository):
 
         self.assertNotIn("merge", events)
         self.assertNotIn("restart", events)
+        self.assertFalse((self.project / "remote.txt").exists())
+
+    def test_applyRunsPnpmWithServiceNodeOutsideDesktopPath(self):
+        self.push_remote_commit()
+        service_node = self.root / "nvm versions" / "bin" / "node"
+        service_node.parent.mkdir(parents=True)
+        service_node.write_text("#!/bin/sh\n", encoding="utf-8")
+        service_node.chmod(0o755)
+        pnpm_paths = []
+        updater = self.updater(
+            command_runner=self.command_runner(
+                [], service_node=service_node, pnpm_paths=pnpm_paths
+            ),
+            executable_lookup=lambda name: f"/usr/bin/{name}" if name in {"git", "pnpm"} else None,
+            service_restart=lambda: None,
+            environment={"PATH": "/usr/bin:/bin"},
+        )
+
+        self.apply(updater)
+
+        self.assertEqual(pnpm_paths, [f"{service_node.parent}:/usr/bin:/bin"] * 3)
+
+    def test_applyRejectsMissingNodeBeforeMerge(self):
+        self.push_remote_commit()
+        events = []
+        updater = self.updater(
+            command_runner=self.command_runner(events, service_node=self.root / "removed" / "node"),
+            executable_lookup=lambda name: f"/usr/bin/{name}" if name in {"git", "pnpm"} else None,
+            service_restart=lambda: events.append("restart"),
+        )
+
+        with self.assertRaisesRegex(RuntimeError, "Node.js") as raised:
+            self.apply(updater)
+
+        self.assertEqual(raised.exception.stage, "preflight")
+        self.assertFalse(raised.exception.checkout_updated)
+        self.assertEqual(events, [])
         self.assertFalse((self.project / "remote.txt").exists())
 
     def test_buildFailureReportsAdvancedCheckoutWithoutSyncOrRestart(self):

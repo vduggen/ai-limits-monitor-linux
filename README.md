@@ -100,7 +100,9 @@ fica salva em `~/.config/ai-limits-monitor-linux/settings.json` (ou em
 `git fetch` sem alterar arquivos de trabalho.
 Aplicar exige confirmação, fast-forward possível e clone limpo; instala as
 dependências bloqueadas, compila, sincroniza somente o frontend que abriu o editor
-e reinicia o serviço existente. Se uma etapa posterior ao pull falhar, o clone
+e reinicia o serviço existente. O Node.js usado é o do `ExecStart` do serviço
+ou, na falta dele, o do `PATH`. O serviço deve executar o mesmo clone escolhido
+aqui; caso contrário, continuará com o código antigo. Se uma etapa posterior ao pull falhar, o clone
 permanece avançado: não há descarte de alterações nem rollback automático.
 
 O gerenciador exige um `config/accounts.json` já existente. A configuração
