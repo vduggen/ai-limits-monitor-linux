@@ -5,6 +5,11 @@ Mudanças notáveis do projeto, registradas por componente. Consulte
 
 ## Unreleased
 
+- O modelo da unidade systemd usa `Restart=always`: o serviço volta sozinho
+  quando outro processo o encerra com SIGTERM, caso em que sai com código 0.
+  `systemctl --user stop` continua parando o serviço. Em instalações existentes,
+  altere a linha na unidade instalada e execute `systemctl --user daemon-reload`.
+
 - O atualizador do GNOME 21 e do Cinnamon 0.9.2 usa o Node.js do serviço do
   monitor ao instalar e compilar, inclusive quando ele vem do nvm e não está no
   PATH do ambiente gráfico. Sem Node.js, a atualização para antes de alterar o clone.
